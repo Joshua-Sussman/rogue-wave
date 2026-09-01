@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Rogue Wave">
 <meta name="mobile-web-app-capable" content="yes">
-<title>ROGUE WAVE — Prototype v30.1.2.1.1 Mobile Touch Test</title>
+<title>ROGUE WAVE — Prototype v3.0</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap');
 
@@ -2319,6 +2319,7 @@
   const powerupStatusEl = document.getElementById('powerupStatus');
 
   let audioCtx = null;
+  let masterGain = null;
   let running = false;
   let mode = 'menu'; // menu | playing | upgrade | gameover | victory
   let difficulty = 'normal';
@@ -2690,10 +2691,24 @@
   function ensureAudioCtx(){
     if(!audioCtx){
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      masterGain = audioCtx.createGain();
+      masterGain.connect(audioCtx.destination);
       loadElementSamples();
     }
     if(audioCtx.state === 'suspended') audioCtx.resume();
     return audioCtx;
+  }
+
+  // Every sound helper below routes through masterGain instead of straight to
+  // audioCtx.destination specifically so this can sever anything already
+  // scheduled (a multi-second Super sample, a mutation's tone sequence) with
+  // one call — stopping every individual oscillator/buffer source it might
+  // have started would mean tracking each of them everywhere.
+  function silenceScheduledAudio(){
+    if(!audioCtx || !masterGain) return;
+    try{ masterGain.disconnect(); }catch(_){}
+    masterGain = audioCtx.createGain();
+    masterGain.connect(audioCtx.destination);
   }
 
   // Plays the real recorded elemental sample. big=true (Super) plays the full
@@ -2743,7 +2758,7 @@
     g.gain.setValueAtTime(peak, fadeOutStart);
     g.gain.exponentialRampToValueAtTime(0.0001, w + playDur);
 
-    src.connect(g).connect(audioCtx.destination);
+    src.connect(g).connect(masterGain);
     src.start(w, 0);
     src.stop(w + playDur + 0.02);
   }
@@ -2756,7 +2771,7 @@
     g.gain.setValueAtTime(0.0001, when);
     g.gain.exponentialRampToValueAtTime(gainPeak, when + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, when + (decay || dur));
-    o.connect(g).connect(audioCtx.destination);
+    o.connect(g).connect(masterGain);
     o.start(when);
     o.stop(when + dur + 0.05);
   }
@@ -2826,7 +2841,7 @@
     g.gain.setValueAtTime(0.0001, when);
     g.gain.exponentialRampToValueAtTime(gainPeak, when + 0.02);
     g.gain.exponentialRampToValueAtTime(0.0001, when + (decay || dur));
-    o.connect(g).connect(audioCtx.destination);
+    o.connect(g).connect(masterGain);
     o.start(when);
     o.stop(when + dur + 0.05);
   }
@@ -2858,7 +2873,7 @@
     }
     gain.gain.exponentialRampToValueAtTime(0.0001, now + opts.duration);
 
-    src.connect(filter).connect(gain).connect(audioCtx.destination);
+    src.connect(filter).connect(gain).connect(masterGain);
     src.start(now);
     src.stop(now + opts.duration + 0.02);
   }
@@ -4059,7 +4074,7 @@
     g.gain.exponentialRampToValueAtTime(.0001, t+d);
 
     o.connect(g);
-    g.connect(audioCtx.destination);
+    g.connect(masterGain);
     o.start(t);
     o.stop(t+d+.03);
   }
@@ -6041,14 +6056,14 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
   }
 
   function toggleUpgradePractice(){
-    if(mode !== 'upgrade') return;
+    if(mode !== 'upgrade' || auditionActive) return;
     if(practiceRunning) stopUpgradePractice();
     else startUpgradePractice();
   }
 
   function startUpgradePractice(){
     stopUpgradePractice();
-    if(!audioCtx) return;
+    if(!audioCtx || auditionActive) return;
 
     practiceRunning = true;
     practiceBeatIndex = 0;
@@ -6077,7 +6092,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
   }
 
   function renderUpgradePractice(){
-    if(!practiceRunning || mode !== 'upgrade') return;
+    if(!practiceRunning || mode !== 'upgrade' || auditionActive) return;
 
     const now = audioCtx.currentTime;
     const len = loopLenBeats();
@@ -6129,6 +6144,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
   }
 
   function judgePracticeArrow(key){
+    if(auditionActive) return;
     const element = KEY_ELEMENT[key];
     const now = audioCtx.currentTime;
     const currentNotes = practiceNotes();
@@ -6266,11 +6282,10 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
 
   function openAuditionArena(idx){
     if(auditionActive || !audioCtx) return;
+    stopUpgradePractice();
     selectUpgrade(idx);
     const choice = selectedUpgrade;
     if(!choice) return;
-
-    stopUpgradePractice();
 
     auditionSnapshot = {
       mods, dmgStacks, harmoniousStacks, bossHunterStacks, fasterChargeStacks, fighterSuperStacks,
@@ -6329,6 +6344,10 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
     if(auditionRecycleTimer){ clearInterval(auditionRecycleTimer); auditionRecycleTimer = null; }
     running = false;
     clearInterval(schedulerTimer);
+    // A Super's blast sample or a mutation's tone sequence can still be
+    // mid-flight — cut it immediately rather than let it play out over the
+    // now-restored upgrade screen.
+    silenceScheduledAudio();
 
     enemies.forEach(e => e.el.remove());
     enemies = [];
@@ -6730,7 +6749,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
           <div class="home-wave-line"></div>
           <h1 class="home-logo"><span>ROGUE</span> <span>WAVE</span></h1>
           <div class="home-tagline">ELEMENTAL RHYTHM COMBAT</div>
-          <div class="home-version">Prototype v30 · Joshua Sussman</div>
+          <div class="home-version">Prototype v3.0 · Joshua Sussman</div>
         </div>
 
         ${musicianBandStrip()}
