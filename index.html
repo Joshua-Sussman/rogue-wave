@@ -445,6 +445,7 @@
 
   /* ---------- v23 mobile touch prototype ---------- */
   .mobile-controls{display:none;}
+  .mobile-controls.menu-open{display:none !important;}
   .mobile-hint{display:none;}
   @media (max-width: 760px), (pointer:coarse){
     html,body{overscroll-behavior:none;}
@@ -779,6 +780,23 @@
   .how-to-note{
     opacity:.82;
   }
+
+  .tutorial-progress{ display:flex; gap:6px; justify-content:center; margin:2px 0 4px; }
+  .tutorial-dot{ width:6px; height:6px; border-radius:50%; background:rgba(255,255,255,.18); }
+  .tutorial-dot.active{ background:var(--accent); box-shadow:0 0 6px var(--accent); }
+  .tutorial-callout{
+    border:1px solid rgba(255,225,100,.55) !important;
+    background:rgba(255,225,100,.08);
+    border-radius:10px;
+    padding:10px 12px !important;
+    box-shadow:0 0 14px rgba(255,225,100,.12);
+  }
+  .tutorial-actions{ display:flex; align-items:center; justify-content:center; gap:14px; width:100%; max-width:290px; margin-top:8px; }
+  .tutorial-actions .primary{ flex:1; }
+  .tutorial-actions .skip-btn{ visibility:visible; }
+  .tutorial-actions .skip-btn[hidden]{ visibility:hidden; }
+  .tutorial-skip-link{ margin-top:2px; font-size:10px; opacity:.75; background:none; border:none; text-decoration:underline; cursor:pointer; color:var(--dim); font-family:'JetBrains Mono',monospace; }
+  .tutorial-prompt-actions{ display:flex; gap:12px; margin-top:6px; }
 
   @media (max-width:760px), (pointer:coarse){
     .how-to-card{
@@ -2253,6 +2271,18 @@
   const grooveEl = document.getElementById('groove');
   const judgeEl = document.getElementById('judge');
   const overlay = document.getElementById('overlay');
+  // The fixed-position mobile joystick/super/pause controls sit at a higher
+  // z-index than the overlay so they stay tappable mid-run; that also means
+  // they'd float on top of menu/upgrade screens unless hidden while a menu
+  // is open. Mirror the overlay's hidden state onto #mobileControls instead
+  // of touching every one of overlay's many show/hide call sites.
+  const mobileControlsEl = document.getElementById('mobileControls');
+  function syncMobileControlsVisibility(){
+    if(!mobileControlsEl) return;
+    mobileControlsEl.classList.toggle('menu-open', !overlay.classList.contains('hidden'));
+  }
+  new MutationObserver(syncMobileControlsVisibility).observe(overlay, { attributes:true, attributeFilter:['class'] });
+  syncMobileControlsVisibility();
   // Subtle click on any menu button (Play, Normal/Hard/Endless, Confirm, Reroll, Back, Skip, etc.)
   // Delegated so it covers every overlay screen without touching each handler individually.
   overlay.addEventListener('click', ev => {
@@ -5103,7 +5133,10 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
       e.lastRenderTime = now;
       const t = enemyProgress(e, now);
       e.el.style.top = (Math.min(t,1) * hitLineY) + 'px';
-      if(t >= 1) enemyEscapes(e);
+      if(t >= 1){
+        enemyEscapes(e);
+        if(!running) break;
+      }
     }
     enemies = enemies.filter(e => e.alive);
 
@@ -5331,7 +5364,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
   }
 
   function stackCap(normalCap){
-    return 999;
+    return normalCap;
   }
 
   function buildUpgradePool(){
@@ -6212,6 +6245,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
   }
 
   function endGame(){
+    if(mode === 'gameover') return;
     mode = 'gameover';
     running = false;
     clearInterval(schedulerTimer);
@@ -6412,6 +6446,97 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
       </div>`;
   }
 
+  // ---------- tutorial ----------
+  function hasSeenTutorialPrompt(){
+    try{ return localStorage.getItem('rogueWaveTutorialPromptShown') === '1'; }catch(_){ return true; }
+  }
+  function markTutorialPromptShown(){
+    try{ localStorage.setItem('rogueWaveTutorialPromptShown', '1'); }catch(_){}
+  }
+
+  const TUTORIAL_STEPS = [
+    {
+      title: 'Play the Rhythm',
+      desktop: `Watch the track at the <b>top of the screen</b>. Each note shows which arrow to press. Hit it right as the white playhead crosses the note.`,
+      mobile: `Watch the track at the <b>top of the screen</b>. Each note shows which direction to swipe. Swipe right as the white playhead crosses the note.`
+    },
+    {
+      title: 'Groove: Ride the Wave',
+      desktop: `You start in <b>Groove</b>. Every note you play correctly fires an attack from your current lane, then automatically slides you one lane to the right.`,
+      mobile: `You start in <b>Groove</b>. Every note you play correctly fires an attack from your current lane, then automatically slides you one lane to the right.`
+    },
+    {
+      title: 'Solo: Lock Onto a Lane',
+      desktop: `Press <b>SPACE</b> to toggle <b>Solo</b> — you stop drifting and lock onto your current lane so you can focus fire on one threat. Press <b>SPACE</b> again to return to Groove.`,
+      mobile: `Tap the <b>GROOVE / SOLO</b> button to lock onto your current lane so you can focus fire on one threat. Tap it again to return to Groove.`,
+      callout: true
+    },
+    {
+      title: 'Choose a Lane',
+      desktop: `Press <b>1–4</b> to jump straight to a lane, or <b>A / D</b> to step one lane at a time. Either method also switches you into Solo.`,
+      mobile: `Tap a <b>lane-number box</b> to jump there and enter Solo. Tap the glowing lane again to return to Groove.`
+    },
+    {
+      title: 'Match Shields',
+      desktop: `Enemies and crates carry elemental shields. Your attack only breaks a shield that matches its element — multi-layer shields must be broken in order.`,
+      mobile: `Enemies and crates carry elemental shields. Your swipe only breaks a shield that matches its element — multi-layer shields must be broken in order.`
+    },
+    {
+      title: 'Super',
+      desktop: `Press <b>S</b> once your Super meter is full. It fires a full-lane attack down your current lane, then triggers your fighter's unique Super effect.`,
+      mobile: `Tap the <b>Super emblem</b> once it's full. It fires a full-lane attack down your current lane, then triggers your fighter's unique Super effect.`
+    }
+  ];
+
+  function showTutorial(step){
+    step = Math.max(0, Math.min(step, TUTORIAL_STEPS.length - 1));
+    mode = 'menu';
+    currentScreen = 'tutorial';
+    overlay.classList.remove('hidden');
+
+    const total = TUTORIAL_STEPS.length;
+    const s = TUTORIAL_STEPS[step];
+    const body = isTouchUI() ? s.mobile : s.desktop;
+    const isLast = step === total - 1;
+    const dots = TUTORIAL_STEPS.map((_, i) => `<span class="tutorial-dot${i === step ? ' active' : ''}"></span>`).join('');
+
+    overlay.innerHTML = `
+      <div class="menu-card how-to-card">
+        <div class="tutorial-progress">${dots}</div>
+        <h2>${s.title}</h2>
+        <p class="${s.callout ? 'tutorial-callout' : ''}">${body}</p>
+        <div class="tutorial-actions">
+          <button class="skip-btn" id="tutorialBackBtn" type="button"${step === 0 ? ' hidden' : ''}>Back</button>
+          <button class="primary" id="tutorialNextBtn" type="button">${isLast ? 'Start Playing' : 'Next'}</button>
+        </div>
+        <button class="tutorial-skip-link" id="tutorialSkipBtn" type="button">Skip tutorial</button>
+      </div>`;
+
+    document.getElementById('tutorialNextBtn').addEventListener('click', () => {
+      if(isLast){ markTutorialPromptShown(); showDifficultySelect(); }
+      else showTutorial(step + 1);
+    });
+    document.getElementById('tutorialBackBtn')?.addEventListener('click', () => showTutorial(step - 1));
+    document.getElementById('tutorialSkipBtn').addEventListener('click', () => { markTutorialPromptShown(); showMainMenu(); });
+  }
+
+  function showTutorialPrompt(){
+    mode = 'menu';
+    currentScreen = 'tutorialPrompt';
+    overlay.classList.remove('hidden');
+    overlay.innerHTML = `
+      <div class="menu-card how-to-card">
+        <h2>New to Rogue Wave?</h2>
+        <p>Take a minute to learn Groove, Solo, and Super before you jump in — or skip straight to the action.</p>
+        <div class="tutorial-prompt-actions">
+          <button class="skip-btn" id="tutorialPromptSkip" type="button">Skip</button>
+          <button class="primary" id="tutorialPromptStart" type="button">Start Tutorial</button>
+        </div>
+      </div>`;
+    document.getElementById('tutorialPromptStart').addEventListener('click', () => { markTutorialPromptShown(); showTutorial(0); });
+    document.getElementById('tutorialPromptSkip').addEventListener('click', () => { markTutorialPromptShown(); showMainMenu(); });
+  }
+
   function showMainMenu(){
     hideGrooveSoloUI();
     mode = 'menu';
@@ -6435,7 +6560,10 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
 
         <div class="home-menu">
           <button class="primary home-play" id="playBtn">PLAY</button>
-          <button class="skip-btn" id="howToBtn">How to Play</button>
+          <div class="home-settings-row">
+            <button class="skip-btn compact-setting" id="howToBtn">How to Play</button>
+            <button class="skip-btn compact-setting" id="tutorialMenuBtn">Tutorial</button>
+          </div>
           <div class="home-settings-row">
             <button class="skip-btn compact-setting" id="missSoundBtn">Miss Sound · ${missSoundEnabled ? 'ON' : 'OFF'}</button>
             <button class="skip-btn compact-setting" id="legacyControlsBtn">Legacy · ${legacyControlsEnabled ? 'ON' : 'OFF'}</button>
@@ -6447,6 +6575,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
 
     document.getElementById('playBtn').addEventListener('click', () => showDifficultySelect());
     document.getElementById('howToBtn').addEventListener('click', () => showHowToPlay());
+    document.getElementById('tutorialMenuBtn').addEventListener('click', () => showTutorial(0));
     document.getElementById('missSoundBtn').addEventListener('click', () => {
       missSoundEnabled = !missSoundEnabled;
       showMainMenu();
@@ -6471,6 +6600,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
     overlay.innerHTML = `
       <div class="menu-card how-to-card">
         <h2>How to Play</h2>
+        <button class="tutorial-skip-link" id="howToTutorialBtn" type="button">Prefer a step-by-step walkthrough? Play the tutorial →</button>
 
         <div class="how-to-tabs">
           <button class="how-to-tab active" id="howToDesktopTab" type="button">Desktop</button>
@@ -6585,6 +6715,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
       showMainMenu();
     });
 
+    document.getElementById('howToTutorialBtn')?.addEventListener('click', () => showTutorial(0));
   }
 
   function showDifficultySelect(){
@@ -7216,7 +7347,8 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
     `<span class="el-${el}">${elementIcon(el, 14)}</span>`
   ).join('');
   loadEndlessData();
-  showMainMenu();
+  if(hasSeenTutorialPrompt()) showMainMenu();
+  else showTutorialPrompt();
 })();
 </script>
 
