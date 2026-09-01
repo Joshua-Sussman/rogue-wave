@@ -351,6 +351,13 @@
   }
   .upgrade-btn:hover{ background:#281f42; }
   .upgrade-btn.selected{ border-color:var(--gold); background:#281f42; box-shadow:0 0 0 1px var(--gold) inset; }
+  .upgrade-test-btn{
+    align-self:center; flex-shrink:0; white-space:nowrap;
+    padding:6px 10px; min-height:34px;
+    border:1px solid rgba(255,255,255,.22); border-radius:999px;
+    background:rgba(255,255,255,.04); text-decoration:none;
+  }
+  .upgrade-test-btn:hover{ background:rgba(255,255,255,.1); color:var(--text); }
   .upgrade-btn.rarity-common{ --rarity:#aeb5c2; border-color:#596273; }
   .upgrade-btn.rarity-uncommon{ --rarity:#62d68f; border-color:#397a53; box-shadow:0 0 10px rgba(98,214,143,0.18); }
   .upgrade-btn.rarity-rare{ --rarity:#8d7cff; border-color:#6255b8; box-shadow:0 0 14px rgba(141,124,255,0.28); }
@@ -648,7 +655,7 @@
   }
 
 
-  .mobile-audition-bar{
+  .audition-bar{
     position:absolute;
     left:50%;
     top:14px;
@@ -663,15 +670,17 @@
     background:rgba(5,8,14,.92);
     box-shadow:0 6px 24px rgba(0,0,0,.35);
   }
-  .mobile-audition-bar .audition-label{
+  .audition-bar .audition-label{
     color:rgba(255,255,255,.75);
     font:700 10px 'Space Grotesk',sans-serif;
     letter-spacing:.06em;
     white-space:nowrap;
   }
-  .mobile-audition-bar button{
-    min-height:42px;
+  .audition-bar .skip-btn{
+    min-height:36px;
     padding:8px 12px;
+    margin-top:0;
+    white-space:nowrap;
   }
 
   .audition-projectile{
@@ -1117,6 +1126,11 @@
       flex:1;
     }
 
+    .upgrade-test-btn{
+      margin-top:1px;
+      font-size:clamp(9.5px,2.9vw,11px);
+    }
+
     .upgrade-btn .ub-title{
       font-size:clamp(12px,3.6vw,15px);
       line-height:1.18;
@@ -1154,14 +1168,14 @@
       line-height:1.42;
     }
 
-    .mobile-audition-bar{
+    .audition-bar{
       width:min(calc(100% - 18px), 520px);
       box-sizing:border-box;
       justify-content:space-between;
       gap:8px;
     }
 
-    .mobile-audition-bar .audition-label{
+    .audition-bar .audition-label{
       min-width:0;
       white-space:normal;
       text-align:right;
@@ -2357,8 +2371,11 @@
   let starterUpgradeMode = false;
   let starterPicksRemaining = 0;
   let starterRerollsLeft = 0;
-  let mobileAuditionActive = false;
-  let mobileAuditionBar = null;
+  let auditionActive = false;
+  let auditionBar = null;
+  let auditionSnapshot = null;
+  let auditionEnemies = [];
+  let auditionRecycleTimer = null;
 
 
   let currentChoices = [];
@@ -4536,6 +4553,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
   }
 
   function triggerHardMissPunishment(now){
+    if(auditionActive) return; // the test arena never threatens real lives
     if(punishmentUsedThisBar) return; // safeguard: only one punishment event per bar
     if(Math.random() >= 0.5) return; // 50% nothing — flag stays open, later misses this bar may still roll
     punishmentUsedThisBar = true;
@@ -5279,7 +5297,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
 
 
   function startLevel(){
-    closeMobileAudition();
+    exitAuditionArena();
     if(starterChoicePending){
       showStarterUpgradeChoice();
       return;
@@ -5919,14 +5937,15 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
     currentChoices.forEach((c, i) => {
       const rarity = rarityForUpgrade(c);
 
-      html += `<button class="upgrade-btn rarity-${rarity}" data-idx="${i}">
+      html += `<div class="upgrade-btn rarity-${rarity}" data-idx="${i}" role="button" tabindex="0">
                  <span class="ub-glyph" style="color:var(--gold)">${c.glyph}</span>
                  <span class="ub-text">
                    <span class="rarity-label">${rarity}</span>
                    <span class="ub-title">${i+1}. ${c.title}</span>
                    <span class="ub-desc">${c.desc}</span>
                  </span>
-               </button>`;
+                 <button class="skip-btn upgrade-test-btn" type="button" data-idx="${i}">Test</button>
+               </div>`;
     });
 
     const skipHtml = starterUpgradeMode
@@ -5955,7 +5974,17 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
     }
 
     Array.from(overlay.querySelectorAll('.upgrade-btn')).forEach(btn => {
-      btn.addEventListener('click', () => selectUpgrade(parseInt(btn.dataset.idx,10)));
+      btn.addEventListener('click', ev => {
+        if(ev.target.closest('.upgrade-test-btn')) return;
+        selectUpgrade(parseInt(btn.dataset.idx,10));
+      });
+    });
+
+    Array.from(overlay.querySelectorAll('.upgrade-test-btn')).forEach(btn => {
+      btn.addEventListener('click', ev => {
+        ev.stopPropagation();
+        openAuditionArena(parseInt(btn.dataset.idx,10));
+      });
     });
 
     document.getElementById('confirmUpgradeBtn').addEventListener('click', confirmSelectedUpgrade);
@@ -6132,38 +6161,6 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
     return window.matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window);
   }
 
-  function openMobileAudition(){
-    if(!isTouchUI() || !selectedUpgrade || !selectedUpgrade.previewNote) return;
-
-    mobileAuditionActive = true;
-    overlay.classList.add('hidden');
-
-    if(!practiceRunning) startUpgradePractice();
-
-    mobileAuditionBar?.remove();
-    mobileAuditionBar = document.createElement('div');
-    mobileAuditionBar.className = 'mobile-audition-bar';
-    mobileAuditionBar.innerHTML = `
-      <button type="button" id="mobileAuditionBack">Back</button>
-      <span class="audition-label">SWIPE NOTES · EDGE-SWIPE RIGHT TO GO BACK</span>
-    `;
-    stageEl.appendChild(mobileAuditionBar);
-
-    mobileAuditionBar.querySelector('#mobileAuditionBack').addEventListener('click', exitMobileAudition);
-  }
-
-  function exitMobileAudition(){
-    closeMobileAudition();
-    stopUpgradePractice();
-    overlay.classList.remove('hidden');
-  }
-
-  function closeMobileAudition(){
-    mobileAuditionActive = false;
-    mobileAuditionBar?.remove();
-    mobileAuditionBar = null;
-  }
-
   function selectUpgrade(idx){
     if(idx < 0 || idx >= currentChoices.length) return;
 
@@ -6185,10 +6182,190 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
     const confirm = document.getElementById('confirmUpgradeBtn');
     if(confirm) confirm.disabled = false;
     if(wasPracticing) startUpgradePractice();
+  }
 
-    if(isTouchUI() && selectedUpgrade.previewNote){
-      openMobileAudition();
+  // ---------- upgrade audition arena ----------
+  // A real (not simulated) practice run of a candidate upgrade: it is
+  // genuinely applied via choice.apply() to sandboxed copies of the
+  // mutable combat state, real enemies are spawned, and the normal
+  // 'playing'-mode input/render pipeline drives it — so pierce, wideCast,
+  // elemental bypass, and Super mutations all behave exactly as they would
+  // for real. Nothing here can cost a life: test enemies are recycled
+  // before they reach the hitline, and hard-miss punishment is suppressed.
+  // Everything is snapshotted on entry and restored on exit, so testing an
+  // upgrade never leaks its effect into the run unless you Confirm it for
+  // real afterward.
+
+  function cloneModsForAudition(real){
+    const clone = { ...real };
+    clone.elementScoreMult = { ...(real.elementScoreMult || {}) };
+    clone.elementBypassChance = { ...(real.elementBypassChance || {}) };
+    // Transient per-level hazard zones carry DOM/timer state that doesn't
+    // belong in a practice arena — start those clean.
+    clone.faultLines = [];
+    clone.scorchFlames = [];
+    clone.burningGrounds = [];
+    clone.cyclones = [];
+    clone.undertows = [];
+    return clone;
+  }
+
+  function auditionShieldForLane(laneIdx){
+    const el = ELEMENTS[laneIdx % ELEMENTS.length];
+    const cycle = [
+      null,
+      { type:'element', element: el },
+      { type:'double', layers:[{ type:'element', element: el }, { type:'element', element: ELEMENTS[(laneIdx+1) % ELEMENTS.length] }] }
+    ];
+    return cycle[laneIdx % cycle.length];
+  }
+
+  function spawnAuditionEnemyInLane(laneIdx){
+    const now = audioCtx.currentTime;
+    const fallDuration = 10;
+    const enemy = spawnEnemy(laneIdx, now - fallDuration * 0.5, now + fallDuration * 0.5, auditionShieldForLane(laneIdx));
+    auditionEnemies[laneIdx] = enemy;
+  }
+
+  function recycleAuditionEnemies(){
+    if(!auditionActive) return;
+    const now = audioCtx.currentTime;
+
+    for(let lane = 0; lane < 4; lane++){
+      const e = auditionEnemies[lane];
+      if(!e || !e.alive || enemyProgress(e, now) > 0.85){
+        if(e && e.alive){ e.alive = false; e.el.remove(); }
+        spawnAuditionEnemyInLane(lane);
+      }
     }
+
+    if(!superReady){
+      const th = superThreshold();
+      superMeter = Math.min(th, superMeter + th / 3);
+      if(superMeter >= th) superReady = true;
+    }
+    setHUD();
+  }
+
+  function openAuditionBar(choice){
+    auditionBar?.remove();
+    auditionBar = document.createElement('div');
+    auditionBar.className = 'audition-bar';
+    auditionBar.innerHTML = `
+      <span class="audition-label">TESTING · ${choice.title} — changes aren't kept</span>
+      <button class="skip-btn" id="auditionExitBtn" type="button">${isTouchUI() ? 'Back' : 'Back (Esc)'}</button>
+    `;
+    stageEl.appendChild(auditionBar);
+    document.getElementById('auditionExitBtn').addEventListener('click', exitAuditionArena);
+  }
+
+  function closeAuditionBar(){
+    auditionBar?.remove();
+    auditionBar = null;
+  }
+
+  function openAuditionArena(idx){
+    if(auditionActive || !audioCtx) return;
+    selectUpgrade(idx);
+    const choice = selectedUpgrade;
+    if(!choice) return;
+
+    stopUpgradePractice();
+
+    auditionSnapshot = {
+      mods, dmgStacks, harmoniousStacks, bossHunterStacks, fasterChargeStacks, fighterSuperStacks,
+      notes, previewNote,
+      score, combo, groove, runMaxCombo,
+      superMeter, superReady, activeSuperExpire, encoreAvailable, encoreExpire,
+      currentLaneIdx, soloHeld
+    };
+
+    // Sandbox the containers choice.apply() will mutate, then apply it for
+    // real so every downstream effect matches what taking it would do.
+    mods = cloneModsForAudition(mods);
+    dmgStacks = { ...dmgStacks };
+    harmoniousStacks = { ...harmoniousStacks };
+    fighterSuperStacks = { ...fighterSuperStacks };
+    notes = notes.map(n => ({ ...n }));
+    previewNote = null;
+    choice.apply();
+
+    score = 0; combo = 0; groove = 60; runMaxCombo = 0;
+    encoreAvailable = false; encoreExpire = 0; activeSuperExpire = 0;
+    superMeter = superThreshold(); superReady = true;
+
+    notes.forEach(n => { n.nextDueBeat = undefined; n.hitThisWindow = false; n.lastHitOccBeat = undefined; });
+    measureStartTime = audioCtx.currentTime + 0.2;
+    nextBeatTime = measureStartTime;
+    lastLoopPos = 0; lastBarIdx = -1; punishmentUsedThisBar = false;
+
+    enemies.forEach(e => e.el.remove());
+    enemies = [];
+    projectiles.forEach(p => p.el.remove());
+    projectiles = [];
+    auditionEnemies = [];
+    for(let lane = 0; lane < 4; lane++) spawnAuditionEnemyInLane(lane);
+
+    auditionActive = true;
+    mode = 'playing';
+    running = true;
+    overlay.classList.add('hidden');
+    showGrooveSoloUI();
+    syncMobileControlsMode();
+    if(mobilePause) mobilePause.style.visibility = 'hidden';
+    if(practiceToggleEl) practiceToggleEl.style.visibility = 'hidden';
+    renderMeasureTrack();
+    setHUD();
+    openAuditionBar(choice);
+
+    auditionRecycleTimer = setInterval(recycleAuditionEnemies, 500);
+    requestAnimationFrame(render);
+  }
+
+  function exitAuditionArena(){
+    if(!auditionActive) return;
+    auditionActive = false;
+
+    if(auditionRecycleTimer){ clearInterval(auditionRecycleTimer); auditionRecycleTimer = null; }
+    running = false;
+    clearInterval(schedulerTimer);
+
+    enemies.forEach(e => e.el.remove());
+    enemies = [];
+    projectiles.forEach(p => p.el.remove());
+    projectiles = [];
+    auditionEnemies = [];
+
+    const snap = auditionSnapshot;
+    auditionSnapshot = null;
+    if(snap){
+      mods = snap.mods;
+      dmgStacks = snap.dmgStacks;
+      harmoniousStacks = snap.harmoniousStacks;
+      bossHunterStacks = snap.bossHunterStacks;
+      fasterChargeStacks = snap.fasterChargeStacks;
+      fighterSuperStacks = snap.fighterSuperStacks;
+      notes = snap.notes;
+      previewNote = snap.previewNote;
+      score = snap.score; combo = snap.combo; groove = snap.groove; runMaxCombo = snap.runMaxCombo;
+      superMeter = snap.superMeter; superReady = snap.superReady;
+      activeSuperExpire = snap.activeSuperExpire;
+      encoreAvailable = snap.encoreAvailable; encoreExpire = snap.encoreExpire;
+      currentLaneIdx = snap.currentLaneIdx; soloHeld = snap.soloHeld;
+    }
+
+    closeAuditionBar();
+    if(mobilePause) mobilePause.style.visibility = '';
+    if(practiceToggleEl) practiceToggleEl.style.visibility = '';
+    hideGrooveSoloUI();
+    mode = 'upgrade';
+
+    const idx = selectedUpgradeIndex;
+    renderUpgradeOverlay();
+    if(idx >= 0 && idx < currentChoices.length) selectUpgrade(idx);
+    overlay.classList.remove('hidden');
+    syncMobileControlsMode();
+    setHUD();
   }
 
   function confirmSelectedUpgrade(){
@@ -6214,7 +6391,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
 
   function chooseUpgrade(choice){
     stopUpgradePractice();
-    closeMobileAudition();
+    exitAuditionArena();
     previewNote = null;
     choice.apply();
     if(choice.category === 'super') supersTakenCount += 1;
@@ -6628,7 +6805,8 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
           Break both elemental shield layers to open them. Crates can also be knocked backward by attacks and Supers.</p>
 
           <p><b>Upgrades</b><br>
-          Before Level 1, choose <b>two starter upgrades</b> with <b>two shared rerolls</b>. Between levels, choose from new rhythm, combat, survival, and Super upgrades.</p>
+          Before Level 1, choose <b>two starter upgrades</b> with <b>two shared rerolls</b>. Between levels, choose from new rhythm, combat, survival, and Super upgrades.<br>
+          Tap <b>Test</b> on any upgrade to try it live against a few practice enemies — your Super charges instantly so you can see its mutation too. Nothing you do in the test is kept; press <b>Back (Esc)</b> to return.</p>
 
           <p><b>Timing</b><br>
           <b>PERFECT</b> and <b>GOOD</b> feedback appears above the specific note you just played.</p>
@@ -6666,9 +6844,9 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
           <p><b>Power-up crates</b><br>
           Break both elemental shield layers to open them. Crates can also be knocked backward by attacks and Supers.</p>
 
-          <p><b>Upgrades & audition</b><br>
+          <p><b>Upgrades & testing</b><br>
           Before Level 1, choose <b>two starter upgrades</b> with <b>two shared rerolls</b>.<br>
-          Rhythm upgrades can be auditioned by swiping the new phrase. Correctly timed audition swipes fire practice projectiles. Use <b>Back</b> to leave audition.</p>
+          Tap <b>Test</b> on any upgrade to try it live against a few practice enemies — your Super charges instantly so you can see its mutation too. Nothing you do in the test is kept; tap <b>Back</b>, or swipe right from the left edge, to return.</p>
 
           <p><b>Timing</b><br>
           <b>PERFECT</b> and <b>GOOD</b> feedback appears above the specific note you just played.</p>
@@ -7005,6 +7183,12 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
   window.addEventListener('keydown', (ev) => {
     if(ev.repeat) return;
 
+    if(auditionActive && ev.key === 'Escape'){
+      ev.preventDefault();
+      exitAuditionArena();
+      return;
+    }
+
     if((currentScreen === 'howto' || currentScreen === 'difficulty') && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(ev.key)){
       codeBuffer.push(ev.key);
       if(codeBuffer.length > SECRET_CODE.length) codeBuffer.shift();
@@ -7014,7 +7198,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
       }
     }
 
-    if(ev.key.toLowerCase() === 'p'){
+    if(ev.key.toLowerCase() === 'p' && !auditionActive){
       if(mode === 'playing'){ ev.preventDefault(); pauseGame(); return; }
       if(mode === 'paused'){ ev.preventDefault(); resumeGame(); return; }
     }
@@ -7142,7 +7326,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
     toggleGrooveSolo();
   }, {passive:false});
 
-  function touchInputAllowed(){ return mode === 'playing' || (mode === 'upgrade' && mobileAuditionActive); }
+  function touchInputAllowed(){ return mode === 'playing'; }
 
   // Bottom lane slider: tap any quarter to jump directly to that lane.
   // Keep the left finger down and slide across the box to follow lanes.
@@ -7255,11 +7439,6 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
   const MOBILE_EARLY_FORGIVENESS_SEC = 0.10;
 
   function mobileJudgeArrow(key, gestureStartAudioTime){
-    if(mode === 'upgrade' && mobileAuditionActive){
-      judgePracticeArrow(key);
-      return;
-    }
-
     const originalNow = audioCtx?.currentTime ?? 0;
     const judgedTime = Math.min(originalNow, (gestureStartAudioTime ?? originalNow) + MOBILE_EARLY_FORGIVENESS_SEC);
     if(typeof judgeArrowAtTime === 'function'){
@@ -7272,14 +7451,14 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
   document.addEventListener('pointerdown', ev => {
     if(!touchInputAllowed()) return;
     if(ev.pointerType === 'mouse') return;
-    if(ev.target.closest('.mobile-joystick,.mobile-super-emblem,.mobile-super,.mobile-pause,.overlay,button')) return;
+    if(ev.target.closest('.mobile-joystick,.mobile-super-emblem,.mobile-super,.mobile-pause,.overlay,.audition-bar,button')) return;
 
     attackPointers.set(ev.pointerId, {
       x:ev.clientX,
       y:ev.clientY,
       audioTime:audioCtx?.currentTime ?? 0,
       fired:false,
-      auditionBack: mobileAuditionActive && ev.clientX <= Math.max(36, window.innerWidth * 0.09)
+      auditionBack: auditionActive && ev.clientX <= Math.max(36, window.innerWidth * 0.09)
     });
     ev.preventDefault();
   }, {passive:false, capture:true});
@@ -7295,7 +7474,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
       // iOS-style back gesture: start at the left edge, swipe right decisively.
       if(dx >= 72 && Math.abs(dy) <= 72){
         start.fired = true;
-        exitMobileAudition();
+        exitAuditionArena();
         attackPointers.delete(ev.pointerId);
         ev.preventDefault();
       }
@@ -7328,6 +7507,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
   });
   mobilePause?.addEventListener('click', ev => {
     ev.preventDefault();
+    if(auditionActive) return;
     if(mode === 'playing') pauseGame();
     else if(mode === 'paused') resumeGame();
   });
