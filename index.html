@@ -4001,7 +4001,7 @@
     if(quality === 'perfect') critChance += PERFECT_CRIT_BONUS + (mods.perfectCritBonus || 0);
     critChance = Math.min(1, critChance);
     const isCrit = Math.random() < critChance;
-    if(isCrit) amount *= CRIT_DAMAGE_MULTIPLIER;
+    if(isCrit) amount *= CRIT_DAMAGE_MULTIPLIER + (mods.critDamageBonus || 0);
 
     amount = Math.max(1, Math.round(amount));
     return { amount, isCrit };
@@ -4238,7 +4238,7 @@
     renderBossHealthBar(boss);
     // Ordinary (non-Super) hits also nudge the boss back a little — Super effects already
     // carry their own hand-tuned boss-aware knockback at each call site.
-    if(!opts.isSuper) nudgeBack(boss, HIT_NUDGE_AMOUNT * (isCrit ? CRIT_NUDGE_BONUS_MULT : 1) * BOSS_KNOCKBACK_SUSCEPTIBILITY, audioCtx.currentTime);
+    if(!opts.isSuper) nudgeBack(boss, HIT_NUDGE_AMOUNT * (isCrit ? CRIT_NUDGE_BONUS_MULT : 1) * BOSS_KNOCKBACK_SUSCEPTIBILITY * (mods.knockbackPowerMult || 1), audioCtx.currentTime);
     return 'damaged';
   }
 
@@ -4261,7 +4261,7 @@
     // those to avoid double-nudging.
     if(!opts.isSuper){
       const susceptibility = enemy.knockbackSusceptibility ?? DEFAULT_KNOCKBACK_SUSCEPTIBILITY;
-      nudgeBack(enemy, HIT_NUDGE_AMOUNT * (isCrit ? CRIT_NUDGE_BONUS_MULT : 1) * susceptibility, audioCtx.currentTime);
+      nudgeBack(enemy, HIT_NUDGE_AMOUNT * (isCrit ? CRIT_NUDGE_BONUS_MULT : 1) * susceptibility * (mods.knockbackPowerMult || 1), audioCtx.currentTime);
     }
     return 'damaged';
   }
@@ -4370,13 +4370,20 @@
   function fireSuperActivationBlast(element, now){
     const laneIdx = currentLaneIdx;
 
+    // Shockwave upgrade strengthens this burst directly: more damage, a harder shove, and
+    // a lower progress threshold so it reaches enemies further from the hitline too.
+    const shockwaveStacks = mods.shockwaveStacks || 0;
+    const burstDamageMult = SUPER_TRIGGER_DAMAGE_MULT + shockwaveStacks * 0.15;
+    const burstKnockback = SUPER_TRIGGER_KNOCKBACK + shockwaveStacks * 0.06;
+    const burstThreshold = Math.max(0.2, SUPER_TRIGGER_PROGRESS_THRESHOLD - shockwaveStacks * 0.08);
+
     enemies.forEach(e => {
       if(!e.alive) return;
-      const r = applyHitToEnemy(e, element, { quality:'good', isSuper:true, powerMult: SUPER_TRIGGER_DAMAGE_MULT });
+      const r = applyHitToEnemy(e, element, { quality:'good', isSuper:true, powerMult: burstDamageMult });
       addScore(Math.round(scoreForHit('good', element, r) * .12));
-      if(e.alive && enemyProgress(e, now) >= SUPER_TRIGGER_PROGRESS_THRESHOLD){
+      if(e.alive && enemyProgress(e, now) >= burstThreshold){
         const susceptibility = e.isBoss ? BOSS_KNOCKBACK_SUSCEPTIBILITY : (e.knockbackSusceptibility ?? DEFAULT_KNOCKBACK_SUSCEPTIBILITY);
-        nudgeBack(e, SUPER_TRIGGER_KNOCKBACK * susceptibility, now);
+        nudgeBack(e, burstKnockback * susceptibility, now);
       }
     });
 
@@ -5128,6 +5135,36 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     flashCastBurst(element, secondary.laneIdx);
   }
 
+  const CHAIN_HIT_DAMAGE_MULT = 0.4;
+  const CHAIN_HIT_RADIUS = 64; // shorter range than Perfect Burst's 72px, and reduced damage,
+                                // so Perfect Burst stays worth taking on top of this
+
+  // Chain Hit upgrade: splashes to one nearby enemy on any landed hit, not just Perfect —
+  // see the p.targetIndex === 0 call site in updateProjectiles.
+  function fireChainHit(primaryEnemy, element, now){
+    if(!primaryEnemy || !primaryEnemy.el) return;
+    const a = primaryEnemy.el.getBoundingClientRect();
+    const ax = a.left + a.width/2;
+    const ay = a.top + a.height/2;
+
+    const candidates = enemies
+      .filter(e => e.alive && e !== primaryEnemy && e.el)
+      .map(e => {
+        const b = e.el.getBoundingClientRect();
+        const bx = b.left + b.width/2;
+        const by = b.top + b.height/2;
+        return { e, dist: Math.hypot(bx - ax, by - ay) };
+      })
+      .filter(o => o.dist <= CHAIN_HIT_RADIUS)
+      .sort((x,y) => x.dist - y.dist);
+
+    if(!candidates.length) return;
+    const secondary = candidates[0].e;
+    const result = applyHitToEnemy(secondary, element, { quality:'good', powerMult: CHAIN_HIT_DAMAGE_MULT });
+    addScore(Math.round(scoreForHit('good', element, result) * 0.3));
+    flashCastBurst(element, secondary.laneIdx);
+  }
+
   // ---------- projectiles ----------
   // Shots travel the full lane. Piercing now comes only from Piercing Shot upgrades.
   function fireProjectile(element, laneIdx, quality, opts){
@@ -5195,6 +5232,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     if(mods.emergencyPower && lives === 1) base *= 1.4;
     if(mods.comboPower) base *= (1 + Math.min(1.0, combo * 0.02));
     if(mods.groovePower) base *= (1 + (groove/100) * 0.5);
+    if(mods.soloPower && soloHeld) base *= 1.5;
     if(quality === 'perfect' && mods.perfectPowerStacks) base += 15 * mods.perfectPowerStacks;
     if(element === 'fire' && mods.overheat && audioCtx.currentTime < fireOverheatExpire) base *= 1.35;
     if(result === 'killed') return Math.round(base);
@@ -5300,13 +5338,23 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
         addScore(Math.round(scoreForHit(p.quality, p.element, result) * weakMult));
 
 
+      // Ricochet previously only fired nested inside the Perfect Burst block — meaning a kill
+      // only ricocheted if it was BOTH a Perfect hit AND the player also owned Perfect Burst.
+      // Its own description ("Killing an enemy sends a weaker shot...") has no such
+      // requirement, so it's checked independently here.
+      if(result === 'killed' && mods.ricochet){
+        fireRicochet(p.laneIdx, p.element, now);
+      }
+
       if(p.quality === 'perfect' && mods.perfectBurst && p.targetIndex === 0){
         firePerfectBurst(target, p.element, now);
+      }
 
-      
-        if(result === 'killed' && mods.ricochet){
-          fireRicochet(p.laneIdx, p.element, now);
-        }
+      // Chain Hit: unlike Perfect Burst, this splashes to a nearby enemy on ANY quality hit,
+      // not just Perfect — weaker (CHAIN_HIT_DAMAGE_MULT) and shorter-range to keep Perfect
+      // Burst worth taking on its own.
+      if(mods.chainHit && p.targetIndex === 0){
+        fireChainHit(target, p.element, now);
       }
 
       p.targetIndex++;
@@ -5960,6 +6008,15 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
         apply: () => { mods.perfectBurst = true; }
       });
     }
+    if(!mods.chainHit){
+      pool.push({
+        id: 'chain-hit', category: 'combat', rarity:'rare',
+        title: 'Chain Hit',
+        glyph: '⚯',
+        desc: 'Any landed hit — not just Perfect — can splash into one very close nearby enemy for reduced damage.',
+        apply: () => { mods.chainHit = true; }
+      });
+    }
     if(!mods.heavyHit){
       pool.push({
         id: 'heavy-hit', category: 'combat',
@@ -5967,6 +6024,16 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
         glyph: '⬤',
         desc: 'Attacks send a shockwave that pushes back whatever is behind your target.',
         apply: () => { mods.heavyHit = true; }
+      });
+    }
+    if((mods.knockbackPowerStacks || 0) < stackCap(3)){
+      const stacks = mods.knockbackPowerStacks || 0;
+      pool.push({
+        id: 'knockback-power-'+(stacks+1), category: 'combat',
+        title: 'Knockback Power ' + toRoman(stacks+1),
+        glyph: '»»',
+        desc: 'Ordinary hits shove enemies back noticeably further.',
+        apply: () => { mods.knockbackPowerMult = (mods.knockbackPowerMult || 1) * 1.25; mods.knockbackPowerStacks = stacks + 1; }
       });
     }
     if((mods.shieldBreakerStacks || 0) < stackCap(2)){
@@ -6009,6 +6076,16 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
         apply: () => { mods.perfectCritBonus = (mods.perfectCritBonus || 0) + 0.05; mods.perfectCritStacks = stacks + 1; }
       });
     }
+    if((mods.critDamageStacks || 0) < stackCap(4)){
+      const stacks = mods.critDamageStacks || 0;
+      pool.push({
+        id: 'crit-damage-'+(stacks+1), category: 'power',
+        title: 'Crit Damage ' + toRoman(stacks+1),
+        glyph: '✦',
+        desc: 'Crits deal extra damage, on top of the base 2x multiplier.',
+        apply: () => { mods.critDamageBonus = (mods.critDamageBonus || 0) + 0.4; mods.critDamageStacks = stacks + 1; }
+      });
+    }
     if(!mods.comboPower){
       pool.push({
         id: 'combo-power', category: 'power',
@@ -6025,6 +6102,15 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
         glyph: '♬',
         desc: 'A full Groove meter makes every hit score noticeably more.',
         apply: () => { mods.groovePower = true; }
+      });
+    }
+    if(!mods.soloPower){
+      pool.push({
+        id: 'solo-power', category: 'power',
+        title: 'Solo Power',
+        glyph: '◈',
+        desc: 'Hits landed while Soloing one lane score noticeably more — reward for the focus-fire risk.',
+        apply: () => { mods.soloPower = true; }
       });
     }
     if(fighter === 'fire' && !mods.overheat){
@@ -6146,6 +6232,16 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
         glyph: '⚡',
         desc: 'Your Super meter fills faster from the same score.',
         apply: () => { mods.superThresholdMult = Math.max(0.18, (mods.superThresholdMult || 1) * 0.88); fasterChargeStacks = stacks + 1; }
+      });
+    }
+    if((mods.shockwaveStacks || 0) < stackCap(3)){
+      const stacks = mods.shockwaveStacks || 0;
+      pool.push({
+        id: 'shockwave-'+(stacks+1), category: 'super', rarity:'uncommon',
+        title: 'Shockwave ' + toRoman(stacks+1),
+        glyph: '◎',
+        desc: "Super's opening burst (damage to everyone, knockback to anyone close) hits harder and reaches further.",
+        apply: () => { mods.shockwaveStacks = stacks + 1; }
       });
     }
     if(!mods.encore){
@@ -6302,6 +6398,10 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
       stack = bossHunterStacks + 1;
     } else if(item.id.startsWith('faster-charge-')){
       stack = fasterChargeStacks + 1;
+    } else if(item.id.startsWith('knockback-power-')){
+      stack = (mods.knockbackPowerStacks || 0) + 1;
+    } else if(item.id.startsWith('shockwave-')){
+      stack = (mods.shockwaveStacks || 0) + 1;
     } else if(item.id.startsWith('shield-breaker-')){
       stack = (mods.shieldBreakerStacks || 0) + 1;
     } else if(item.id.startsWith('crushing-blow-')){
@@ -6310,6 +6410,8 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
       stack = (mods.perfectPowerStacks || 0) + 1;
     } else if(item.id.startsWith('perfect-crit-')){
       stack = (mods.perfectCritStacks || 0) + 1;
+    } else if(item.id.startsWith('crit-damage-')){
+      stack = (mods.critDamageStacks || 0) + 1;
     } else {
       const fam = ['hotter-beam','greater-gust','deep-fracture','extended-flood']
         .find(k => item.id.startsWith(k+'-'));
