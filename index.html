@@ -2237,7 +2237,7 @@
   const PROJECTILE_SPEED = 1400; // px/sec
   const NORMAL_RANGE_FRACTION = 1.0; // shots travel the full lane
   const KNOCKBACK_AMOUNT = 0.45;     // fraction of travel progress Air's Super rewinds enemies
-  const HIT_KNOCKBACK_AMOUNT = 0.07; // modest physical nudge on shield breaks / boss hits — much weaker than Air's Super
+  const HIT_KNOCKBACK_AMOUNT = 0.12; // modest physical nudge on shield breaks / boss hits — much weaker than Air's Super
   const EARTH_SUPER_SECONDS = 10;
   const WATER_SUPER_SECONDS = 8;
   const SUPER_THRESHOLDS = { air:1000, earth:1100, fire:1200, water:1900 };
@@ -2313,7 +2313,7 @@
   // per-archetype susceptibility multiplier above. Super effects already carry their own
   // hand-tuned knockback at each call site, so this only fires for ordinary attacks —
   // see the `!opts.isSuper` guard in damageEnemyHealth/applyHitToBoss.
-  const HIT_NUDGE_AMOUNT = 0.045;
+  const HIT_NUDGE_AMOUNT = 0.09;
   const CRIT_NUDGE_BONUS_MULT = 1.6; // crits shove harder
 
   // Damage / crit. See resolveDamage() — the single choke point all hit resolution should
@@ -2383,7 +2383,11 @@
 
     if(difficulty === 'normal'){
       return {
-        spawnEvery: idx <= 2 ? 5 : Math.max(2, base.spawnEvery - 1),
+        // idx<=2 spawnEvery was 5 pre-ENEMY_SPEED_MULTIPLIER slowdown, back when enemies
+        // crossed the board ~1.7x faster. Left at 5 after that slowdown, a level-1/2 board
+        // could carry 4-5 concurrent enemies at once (worst on mobile's narrower lanes) —
+        // widened to keep the same on-screen overlap now that each enemy lingers longer.
+        spawnEvery: idx <= 2 ? 8 : Math.max(2, base.spawnEvery - 1),
         multi: Math.min(0.86, Math.max(0.12, base.multi + 0.10))
       };
     }
@@ -3418,6 +3422,46 @@
     return plan;
   }
 
+  // ---------- concurrent on-screen enemy cap ----------
+  // threatBudgetForSpawnBeat decides how many enemies to add at each individually-
+  // eligible spawn beat, but never looks at how many earlier spawns are STILL alive.
+  // With enemies now traveling much slower (ENEMY_SPEED_MULTIPLIER), several spawn
+  // beats' worth of enemies were overlapping on screen at once — Level 1 Normal at
+  // 68 BPM regularly carried 6-8 concurrent enemies (screenshot-verified, worst on
+  // mobile). This caps how many non-boss enemies can be alive at a time, independent
+  // of spawn cadence, so early levels stay readable: a few enemies to evaluate and
+  // choose between, not a wall to react to. Ramps up gradually across the run rather
+  // than spending the whole difficulty budget in Level 1; bosses aren't counted here
+  // (see bossSpawnedThisLevel) since they're already paced on their own.
+  const MAX_ACTIVE_ENEMIES_TABLE = {
+    easy:    [2,2,3,3,4,4,5,5,6,6],
+    normal:  [3,3,4,4,5,5,6,6,7,7],
+    hard:    [5,5,6,6,7,7,8,8,9,9],
+    extreme: [6,7,8,8,9,9,10,10,11,11],
+  };
+
+  function maxActiveEnemiesForLevel(level){
+    const table = MAX_ACTIVE_ENEMIES_TABLE[difficulty];
+    if(table){
+      if(level <= table.length) return table[level - 1];
+      return table[table.length - 1] + Math.min(4, Math.floor((level - table.length) / 2));
+    }
+    // Endless: grows slowly and indefinitely, capped so it never stops being readable.
+    return Math.min(14, 6 + Math.floor(level / 2));
+  }
+
+  function activeRegularEnemyCount(){
+    return enemies.reduce((n, e) => n + (e.alive && !e.isBoss ? 1 : 0), 0);
+  }
+
+  function trimPlanToActiveCap(plan){
+    if(!plan?.entries?.length) return plan;
+    const room = maxActiveEnemiesForLevel(levelIndex) - activeRegularEnemyCount();
+    if(room <= 0) plan.entries = [];
+    else if(plan.entries.length > room) plan.entries = plan.entries.slice(0, room);
+    return plan;
+  }
+
   function getRegularSpawnPlan(idx){
     if(!regularSpawnEligible(idx)) return null;
     if(plannedEnemySpawns.has(idx)) return plannedEnemySpawns.get(idx);
@@ -3455,7 +3499,7 @@
       }
     }
 
-    const plan = trimPlanToThreatBudget(maybeFillUnderBudget({ entries }, idx), idx);
+    const plan = trimPlanToActiveCap(trimPlanToThreatBudget(maybeFillUnderBudget({ entries }, idx), idx));
     plannedEnemySpawns.set(idx, plan);
     return plan;
   }
