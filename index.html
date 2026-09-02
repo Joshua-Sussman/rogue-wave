@@ -179,6 +179,47 @@
   .shield-ring.blocked{ animation:shieldBlock 220ms ease-out; }
   @keyframes shieldBlock{ 0%,100%{ opacity:1; } 50%{ opacity:0.25; transform:scale(1.12); } }
 
+  /* ---- enemy health (separate from shield rings above) ---- */
+  .hp-bar{
+    position:absolute; top:-9px; left:50%; transform:translateX(-50%);
+    width:28px; height:4px; border-radius:2px;
+    background:rgba(10,8,16,0.6); box-shadow:0 0 0 1px rgba(255,255,255,0.22);
+    overflow:hidden; pointer-events:none; z-index:1;
+  }
+  .hp-bar-fill{
+    height:100%; width:100%; background:#8bd17c;
+    transition:width 120ms ease-out, background-color 160ms ease-out;
+  }
+  .hp-bar-fill.mid{ background:#ffcf5c; }
+  .hp-bar-fill.low{ background:#ff6b6b; }
+
+  /* ---- floating damage numbers ---- */
+  .dmg-number{
+    position:absolute; left:0; top:0; transform:translate(-50%,-100%);
+    pointer-events:none; z-index:6;
+    font-family:inherit; font-weight:800; font-size:13px; color:#fff;
+    text-shadow:0 1px 3px rgba(0,0,0,0.7), 0 0 1px rgba(0,0,0,0.5);
+    animation-name:dmgNumberFloat; animation-timing-function:ease-out; animation-fill-mode:forwards;
+    white-space:nowrap;
+  }
+  @keyframes dmgNumberFloat{
+    0%{ opacity:0; transform:translate(-50%,-100%) scale(0.85); }
+    15%{ opacity:1; transform:translate(-50%, calc(-100% - var(--dmg-rise,30px) * 0.2)) scale(1); }
+    75%{ opacity:1; }
+    100%{ opacity:0; transform:translate(-50%, calc(-100% - var(--dmg-rise,30px))) scale(0.95); }
+  }
+  .dmg-number.crit{
+    font-size:19px; color:#ffd94a; animation-name:dmgNumberFloatCrit;
+    text-shadow:0 1px 3px rgba(0,0,0,0.8), 0 0 8px rgba(255,180,40,0.55);
+  }
+  @keyframes dmgNumberFloatCrit{
+    0%{ opacity:0; transform:translate(-50%,-100%) scale(0.6); }
+    14%{ opacity:1; transform:translate(-50%, calc(-100% - var(--dmg-rise,30px) * 0.3)) scale(1.4); }
+    32%{ transform:translate(-50%, calc(-100% - var(--dmg-rise,30px) * 0.4)) scale(1.05); }
+    75%{ opacity:1; }
+    100%{ opacity:0; transform:translate(-50%, calc(-100% - var(--dmg-rise,30px))) scale(1); }
+  }
+
   /* ---- bosses ---- */
   .boss-svg{ animation:bossPulse 1.7s ease-in-out infinite; }
   @keyframes bossPulse{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.035); } }
@@ -187,6 +228,24 @@
   .boss-ring.blocked{ animation:shieldBlock 220ms ease-out; }
   .enemy-wrap.mini-boss{ z-index:3; }
   .enemy-wrap.final-boss{ z-index:4; }
+  /* Bosses get a deliberately bigger, more dramatic bar than the small per-enemy hp-bar
+     above — segmented (BOSS_HP_BAR_SEGMENTS) so progress through a large pool still reads
+     at a glance. See renderBossHealthBar(). */
+  .boss-hp-bar{
+    position:absolute; top:100%; left:50%; transform:translateX(-50%); margin-top:7px;
+    width:104px; height:9px; border-radius:4px;
+    background:rgba(10,8,16,0.65); box-shadow:0 0 0 1.5px rgba(255,255,255,0.28), 0 2px 6px rgba(0,0,0,0.35);
+    overflow:hidden; z-index:1; display:none;
+  }
+  .boss-hp-bar.visible{ display:block; }
+  .boss-hp-fill{
+    height:100%; width:100%; background:currentColor;
+    transition:width 160ms ease-out;
+  }
+  .boss-hp-bar.shielded .boss-hp-fill{ opacity:0.35; }
+  .boss-hp-segments{ position:absolute; inset:0; display:flex; pointer-events:none; }
+  .boss-hp-segments div{ flex:1; border-right:1.5px solid rgba(10,8,16,0.75); }
+  .boss-hp-segments div:last-child{ border-right:none; }
 
   /* ---- projectiles ---- */
   .projectile{ position:absolute; left:50%; width:14px; height:14px; border-radius:50%; transform:translate(-50%,0); box-shadow:0 0 10px 3px currentColor; }
@@ -2191,6 +2250,92 @@
   const MINIBOSS_TRAVEL_MULT = 2.3, FINALBOSS_TRAVEL_MULT = 3.6; // slightly faster bosses; durability now comes from added shield layers too
   const CROSSING_INTERVAL_BEATS = 8; // fixed, learnable cadence for the lane-crossing boss's lane shifts
 
+  // ---------- readability / combat-feedback tuning (v3.1) ----------
+  // Starting tempo per mode. Keep these toward the low end of each mode's range so early
+  // levels stay readable; the run still ramps up via bpmForLevel()/BPM_RAMP_* below.
+  const BPM_STARTING = { easy: 56, normal: 68, hard: 80, extreme: 92, endless: 68 };
+  // Tempo-wheel range offered per mode — shifted down together with the defaults above,
+  // rather than only moving the default cursor, so Easy/Normal genuinely offer slower options.
+  const BPM_WHEEL_RANGE = {
+    easy:    { min: 40, max: 180 },
+    normal:  { min: 48, max: 200 },
+    hard:    { min: 56, max: 220 },
+    extreme: { min: 64, max: 220 },
+    endless: { min: 48, max: 220 }
+  };
+  // Per-level BPM ramp (see bpmForLevel): +BPM_RAMP_EARLY_PER_LEVEL each level through
+  // level BPM_RAMP_EARLY_LEVELS, then +BPM_RAMP_LATE_PER_LEVEL per level after that.
+  const BPM_RAMP_EARLY_LEVELS = 10;
+  const BPM_RAMP_EARLY_PER_LEVEL = 2;
+  const BPM_RAMP_LATE_PER_LEVEL = 1.5;
+
+  // 1.0 = old baseline travel speed for standard (non-boss) enemies. Lower = slower/more
+  // readable. This is the single knob for "standard enemies are slower" — archetype/element
+  // travel differences in enemyTravelMultiplier() stay proportional to each other. Dropped
+  // further after playtesting showed 0.75 still didn't leave enough time to clear a level-1
+  // board — see ENEMY_SPEED_DIFFICULTY_MULT below for the per-difficulty tightening on top.
+  const ENEMY_SPEED_MULTIPLIER = 0.6;
+  // Extra per-difficulty speed factor layered on top of ENEMY_SPEED_MULTIPLIER at the call
+  // site (higher = faster/less generous). Easy/Normal keep the full generous window,
+  // Hard/Extreme claw a little of it back — still much slower than the old
+  // pre-readability-pass baseline, just a tighter window than Normal.
+  const ENEMY_SPEED_DIFFICULTY_MULT = { easy: 0.91, normal: 1.0, hard: 1.06, extreme: 1.14, endless: 1.0 };
+
+  // Enemy health, by archetype. Shields (existing system, untouched) are a separate layer
+  // that must be cleared before hits reach this pool. These are the "full-grown" values a
+  // run ramps toward — see ENEMY_HEALTH_RAMP directly below for what levels actually spawn.
+  const ENEMY_MAX_HEALTH = { swarm: 12, crew: 18, linked: 18, heavy: 40 };
+  const DEFAULT_ENEMY_MAX_HEALTH = 18;
+  // Safeguard so a skilled, perfectly-laned player can still theoretically clear a full
+  // board: actual spawned HP = ENEMY_MAX_HEALTH * this level-scaled multiplier, starting
+  // well below the "full-grown" values above and ramping up to (and eventually past) them
+  // over the run. `start` is deliberately generous on Easy/Normal (a level-1 crew enemy
+  // should die in ~2 non-crit hits) and deliberately tighter on Hard/Extreme, per design
+  // direction: harder modes get a less generous safety window, not an impossible one.
+  const ENEMY_HEALTH_RAMP = {
+    easy:    { start: 0.38, max: 1.00 },
+    normal:  { start: 0.45, max: 1.15 },
+    hard:    { start: 0.60, max: 1.30 },
+    extreme: { start: 0.75, max: 1.40 },
+    endless: { start: 0.45, max: 1.60 }
+  };
+  const ENEMY_HEALTH_RAMP_PER_LEVEL = 0.05;
+  const MINIBOSS_HEALTH = 130, FINALBOSS_HEALTH = 280; // health pool once all shield layers are broken
+  const BOSS_HP_BAR_SEGMENTS = 5; // purely visual dividers on the boss bar, see renderBossHealthBar
+
+  // Knockback susceptibility, by archetype — deliberately a separate stat from health (see
+  // ENEMY_MAX_HEALTH above) so archetypes can mix durability and knockback independently
+  // (e.g. a future fast/fragile enemy could be low-HP but knockback-resistant, or vice versa).
+  const ENEMY_KNOCKBACK_SUSCEPTIBILITY = { swarm: 1.3, crew: 1.0, linked: 1.0, heavy: 0.5 };
+  const DEFAULT_KNOCKBACK_SUSCEPTIBILITY = 1.0;
+  const BOSS_KNOCKBACK_SUSCEPTIBILITY = 0.35; // bosses: low/modest knockback
+  // Fraction of travel progress a landed non-Super hit shoves an enemy back, before the
+  // per-archetype susceptibility multiplier above. Super effects already carry their own
+  // hand-tuned knockback at each call site, so this only fires for ordinary attacks —
+  // see the `!opts.isSuper` guard in damageEnemyHealth/applyHitToBoss.
+  const HIT_NUDGE_AMOUNT = 0.045;
+  const CRIT_NUDGE_BONUS_MULT = 1.6; // crits shove harder
+
+  // Damage / crit. See resolveDamage() — the single choke point all hit resolution should
+  // route damage math through, so future upgrades/relics (crit-chance bonuses, Perfect crit
+  // bonuses, crit-damage multipliers, "crits pierce/knockback/trigger elemental effects",
+  // guaranteed crits every Nth Perfect, doubled crit chance during Super, etc.) only need to
+  // extend attackContext and this function rather than every call site.
+  const BASE_ATTACK_DAMAGE = 4; // within the 3-5 target range for a normal successful hit
+  const SUPER_DAMAGE_MULTIPLIER = 2; // keeps elemental Supers able to hit much harder than a normal attack
+  const BASE_CRIT_CHANCE = 0.02;
+  const PERFECT_CRIT_BONUS = 0.08; // 0.02 + 0.08 = 0.10 total crit chance on a Perfect hit
+  const CRIT_DAMAGE_MULTIPLIER = 2.0;
+
+  // Floating damage numbers. Super is intentionally allowed to flood the screen with
+  // several of these at once (see spawnDamageNumber) — no merging/aggregation — so keep
+  // lifetimes short and the concurrency cap generous rather than trying to combine hits.
+  const DAMAGE_NUMBER_DURATION_MS = 600;
+  const DAMAGE_NUMBER_CRIT_DURATION_MS = 750; // crits linger very slightly longer
+  const DAMAGE_NUMBER_RISE_PX = 34;
+  const DAMAGE_NUMBER_MAX_CONCURRENT = 60; // generous — a stacked Super should feel chaotic, not muted
+  const DAMAGE_NUMBER_JITTER_PX = 10; // small random horizontal offset so simultaneous numbers don't fully overlap
+
   const SHIELD_TABLE = [
     { black:0.00, elemental:0.00, double:0.00 }, // L1
     { black:0.00, elemental:0.00, double:0.00 }, // L2
@@ -2269,9 +2414,9 @@
   }
 
   function bpmForLevel(idx){
-    if(idx <= 10) return Math.min(MAX_RUN_BPM, startingBPM + (idx - 1) * 2);
-    const level10BPM = startingBPM + 18;
-    return Math.min(MAX_RUN_BPM, level10BPM + (idx - 10) * 1.5);
+    if(idx <= BPM_RAMP_EARLY_LEVELS) return Math.min(MAX_RUN_BPM, startingBPM + (idx - 1) * BPM_RAMP_EARLY_PER_LEVEL);
+    const level10BPM = startingBPM + (BPM_RAMP_EARLY_LEVELS - 1) * BPM_RAMP_EARLY_PER_LEVEL;
+    return Math.min(MAX_RUN_BPM, level10BPM + (idx - BPM_RAMP_EARLY_LEVELS) * BPM_RAMP_LATE_PER_LEVEL);
   }
 
   const stageEl = document.getElementById('stage');
@@ -2323,7 +2468,7 @@
   let running = false;
   let mode = 'menu'; // menu | playing | upgrade | gameover | victory
   let difficulty = 'normal';
-  let startingBPM = 88;
+  let startingBPM = BPM_STARTING.normal;
   const MAX_RUN_BPM = 240;
 
   function tempoAdjective(bpm){
@@ -3385,7 +3530,6 @@
 
   function enemyTravelMultiplier(profile){
     let mult = 1.12; // v29 baseline: a little slower, with more bodies on screen.
-    if(difficulty === 'easy') mult *= 1.10;
 
     if(profile?.element === 'fire') mult *= 0.82;
     else if(profile?.element === 'earth') mult *= 1.30;
@@ -3394,7 +3538,12 @@
 
     if(profile?.archetype === 'heavy') mult *= 1.24;
     if(profile?.archetype === 'swarm') mult *= 0.96;
-    return mult;
+    // ENEMY_SPEED_MULTIPLIER scales overall travel time, not the ratios above — a global
+    // "standard enemies are slower" knob that preserves relative element/archetype speed.
+    // ENEMY_SPEED_DIFFICULTY_MULT layers the per-difficulty window on top of that: Easy/Normal
+    // stay generous, Hard/Extreme claw a little of it back.
+    const difficultySpeed = ENEMY_SPEED_DIFFICULTY_MULT[difficulty] ?? 1.0;
+    return mult / (ENEMY_SPEED_MULTIPLIER * difficultySpeed);
   }
 
   function spawnAt(laneIdx, beatTime, shield, profile=null){
@@ -3607,8 +3756,40 @@
         <circle class="e-eye pirate-eye-covered" cx="25" cy="20" r="2.2"></circle>
         <line class="pirate-eyepatch" x1="21" y1="16" x2="31" y2="23"></line>
         <text class="pirate-role-mark" x="20" y="31">${roleMark}</text>
-      </svg>`;
+      </svg>
+      <div class="hp-bar"><div class="hp-bar-fill"></div></div>`;
     return wrap;
+  }
+
+  // See ENEMY_HEALTH_RAMP: how far a run has grown into an archetype's "full-grown" HP
+  // (ENEMY_MAX_HEALTH), by current difficulty and level. Read directly off the module-level
+  // `difficulty`/`levelIndex` — same pattern enemyTravelMultiplier already uses.
+  function enemyHealthRampMultiplier(){
+    const cfg = ENEMY_HEALTH_RAMP[difficulty] || ENEMY_HEALTH_RAMP.normal;
+    return Math.min(cfg.max, cfg.start + (levelIndex - 1) * ENEMY_HEALTH_RAMP_PER_LEVEL);
+  }
+
+  // Health, by archetype — see ENEMY_MAX_HEALTH. Kept as its own lookup so a future
+  // archetype (fast/fragile, tanky, etc. — see difficulty-philosophy notes) just needs
+  // an entry here rather than touching spawn/hit code.
+  function maxHealthForProfile(profile){
+    const base = ENEMY_MAX_HEALTH[profile?.archetype] || DEFAULT_ENEMY_MAX_HEALTH;
+    return Math.max(1, Math.round(base * enemyHealthRampMultiplier()));
+  }
+
+  // Knockback susceptibility is a deliberately separate stat from health — see
+  // ENEMY_KNOCKBACK_SUSCEPTIBILITY.
+  function knockbackSusceptibilityForProfile(profile){
+    return ENEMY_KNOCKBACK_SUSCEPTIBILITY[profile?.archetype] ?? DEFAULT_KNOCKBACK_SUSCEPTIBILITY;
+  }
+
+  function renderHealthBar(enemy){
+    const fill = enemy.el.querySelector('.hp-bar-fill');
+    if(!fill || !enemy.maxHealth) return;
+    const pct = Math.max(0, Math.min(1, enemy.health / enemy.maxHealth));
+    fill.style.width = (pct * 100) + '%';
+    fill.classList.toggle('mid', pct <= 0.5 && pct > 0.25);
+    fill.classList.toggle('low', pct <= 0.25);
   }
 
   function spawnEnemy(laneIdx, spawnTime, targetTime, shield, profile=null){
@@ -3617,6 +3798,7 @@
     const wrap = buildEnemyDOM(laneIdx, profile);
     laneEl.appendChild(wrap);
     const layers = shield && shield.type === 'double' ? shield.layers.slice() : (shield ? [shield] : []);
+    const maxHealth = maxHealthForProfile(profile);
     const enemy = {
       laneIdx, spawnTime, targetTime, el:wrap, alive:true,
       shield: layers[0] || null,
@@ -3630,9 +3812,12 @@
       nextShiftAt: profile.canShift ? spawnTime + 4 * beatDur : 0,
       waterRegenLayer:null,
       waterRegenAt:0,
-      waterRegenUsed:false
+      waterRegenUsed:false,
+      maxHealth, health: maxHealth,
+      knockbackSusceptibility: knockbackSusceptibilityForProfile(profile)
     };
     if(enemy.shield) applyShieldVisual(enemy);
+    renderHealthBar(enemy);
     enemies.push(enemy);
     return enemy;
   }
@@ -3730,6 +3915,70 @@
     setTimeout(() => enemy.el.remove(), 210);
   }
 
+  // ---------- damage & crit resolution ----------
+  // Single choke point for turning a landed hit into an amount of health damage. Every
+  // applyHitToEnemy/applyHitToBoss call routes through here (via damageEnemyHealth /
+  // applyHitToBoss) instead of rolling crit/damage independently, so future modifiers
+  // (elemental bonus, piercing falloff, resistances, relics, ...) only need to extend
+  // attackContext and this function rather than every call site.
+  //   attackContext: { quality: 'good'|'perfect', isSuper: bool, element }
+  function resolveDamage(attacker, target, baseDamage, attackContext={}){
+    const quality = attackContext.quality || 'good';
+    let amount = baseDamage;
+    if(attackContext.isSuper) amount *= SUPER_DAMAGE_MULTIPLIER;
+
+    let critChance = BASE_CRIT_CHANCE;
+    if(quality === 'perfect') critChance += PERFECT_CRIT_BONUS;
+    critChance = Math.min(1, critChance);
+    const isCrit = Math.random() < critChance;
+    if(isCrit) amount *= CRIT_DAMAGE_MULTIPLIER;
+
+    amount = Math.max(1, Math.round(amount));
+    return { amount, isCrit };
+  }
+
+  // Shorthand for the applyHitToEnemy opts used by elemental-Super effects (AoE ticks,
+  // laser, mutations, ...), which mirrors whichever quality string that effect already
+  // used for scoreForHit — keeping one source of "how strong is this Super tick" per site.
+  function superOpts(quality){
+    return { quality, isSuper:true };
+  }
+
+  // ---------- floating damage numbers ----------
+  // Deliberately no merging/aggregation: a stacked Super hitting several enemies (or one
+  // enemy several times) should visibly flood the screen with separate numbers for a
+  // moment — that chaos is part of the payoff. Readability instead comes from each number
+  // being short-lived (DAMAGE_NUMBER_DURATION_MS) and a generous-but-real concurrency cap
+  // (DAMAGE_NUMBER_MAX_CONCURRENT) so numbers never permanently pile up.
+  let activeDamageNumberCount = 0;
+
+  function spawnDamageNumber(enemy, amount, isCrit){
+    if(!enemy || !enemy.el || amount <= 0) return;
+    if(activeDamageNumberCount >= DAMAGE_NUMBER_MAX_CONCURRENT) return;
+
+    const laneEl = lanesEls[enemy.laneIdx];
+    if(!laneEl) return;
+    const rect = enemy.el.getBoundingClientRect();
+    const laneRect = laneEl.getBoundingClientRect();
+    const jitter = (Math.random() * 2 - 1) * DAMAGE_NUMBER_JITTER_PX;
+    const duration = isCrit ? DAMAGE_NUMBER_CRIT_DURATION_MS : DAMAGE_NUMBER_DURATION_MS;
+
+    const el = document.createElement('div');
+    el.className = 'dmg-number' + (isCrit ? ' crit' : '');
+    el.textContent = isCrit ? `${amount}!` : `${amount}`;
+    el.style.left = (rect.left + rect.width / 2 - laneRect.left + jitter) + 'px';
+    el.style.top = (rect.top - laneRect.top) + 'px';
+    el.style.setProperty('--dmg-rise', DAMAGE_NUMBER_RISE_PX + 'px');
+    el.style.animationDuration = duration + 'ms';
+    laneEl.appendChild(el);
+    activeDamageNumberCount++;
+
+    setTimeout(() => {
+      el.remove();
+      activeDamageNumberCount--;
+    }, duration);
+  }
+
   // ---------- bosses ----------
   function generateBossShieldLayers(count){
     const unlocked = usedElements();
@@ -3778,8 +4027,28 @@
         <circle class="e-eye" cx="${c + bodyR*0.35}" cy="${c - bodyR*0.15}" r="${bodyR*0.16}"></circle>
         <path class="e-brow" d="M${c - bodyR*0.6},${c - bodyR*0.55} L${c - bodyR*0.15},${c - bodyR*0.3}"></path>
         <path class="e-brow" d="M${c + bodyR*0.6},${c - bodyR*0.55} L${c + bodyR*0.15},${c - bodyR*0.3}"></path>
-      </svg>`;
+      </svg>
+      <div class="boss-hp-bar">
+        <div class="boss-hp-fill"></div>
+        <div class="boss-hp-segments">${'<div></div>'.repeat(BOSS_HP_BAR_SEGMENTS)}</div>
+      </div>`;
     return wrap;
+  }
+
+  // Bosses get a much bigger, segmented health bar (BOSS_HP_BAR_SEGMENTS) rather than the
+  // small per-enemy hp-bar — see MINIBOSS_HEALTH / FINALBOSS_HEALTH. The bar stays hidden
+  // (shield rings alone communicate state) until the last shield layer breaks, so the
+  // shield and health readouts never overlap/compete for attention. The segment dividers
+  // are purely visual (drawn over a single fill) — swapping to stacked colored layers later
+  // would only mean changing this function, not the shield/health data model.
+  function renderBossHealthBar(boss){
+    const bar = boss.el.querySelector('.boss-hp-bar');
+    if(!bar) return;
+    const stillShielded = boss.layerIndex < boss.shieldLayers.length;
+    bar.classList.toggle('visible', !stillShielded);
+    bar.classList.toggle('shielded', stillShielded);
+    const fill = bar.querySelector('.boss-hp-fill');
+    if(fill) fill.style.width = Math.max(0, (boss.health / boss.maxHealth) * 100) + '%';
   }
 
   function spawnBoss(beatTime, isFinal){
@@ -3791,10 +4060,14 @@
     const wrap = buildBossDOM(laneIdx, shieldLayers, isFinal);
     lanesEls[laneIdx].appendChild(wrap);
     playBossArrivalSfx();
-    enemies.push({
+    const maxHealth = isFinal ? FINALBOSS_HEALTH : MINIBOSS_HEALTH;
+    const boss = {
       laneIdx, spawnTime:beatTime, targetTime, el:wrap, alive:true,
-      isBoss:true, isFinal, shieldLayers, layerIndex:0, shield:null
-    });
+      isBoss:true, isFinal, shieldLayers, layerIndex:0, shield:null,
+      maxHealth, health: maxHealth
+    };
+    enemies.push(boss);
+    renderBossHealthBar(boss);
   }
 
   function spawnCrossingBoss(beatTime, isFinal){
@@ -3806,12 +4079,16 @@
     const wrap = buildBossDOM(laneIdx, shieldLayers, isFinal);
     lanesEls[laneIdx].appendChild(wrap);
     playBossArrivalSfx();
-    enemies.push({
+    const maxHealth = isFinal ? FINALBOSS_HEALTH : MINIBOSS_HEALTH;
+    const boss = {
       laneIdx, spawnTime:beatTime, targetTime, el:wrap, alive:true,
       isBoss:true, isFinal, shieldLayers, layerIndex:0, shield:null,
       isCrossing:true, nextShiftAt: beatTime + CROSSING_INTERVAL_BEATS * beatDur,
-      prevLaneIdx:null, transitioningUntil:0
-    });
+      prevLaneIdx:null, transitioningUntil:0,
+      maxHealth, health: maxHealth
+    };
+    enemies.push(boss);
+    renderBossHealthBar(boss);
   }
 
   function updateCrossingBoss(boss, now){
@@ -3848,6 +4125,7 @@
     playShieldBreak(audioCtx.currentTime);
     playBossShieldBreakSfx();
     nudgeBack(boss, HIT_KNOCKBACK_AMOUNT + (mods.shieldBreakerBonus || 0) + jetstreamBonus(), audioCtx.currentTime);
+    renderBossHealthBar(boss); // reveals the health bar the instant the last shield layer clears
   }
 
   function killBoss(boss){
@@ -3858,8 +4136,8 @@
     setTimeout(() => boss.el.remove(), 260);
   }
 
-  // returns 'killed' | 'shield-broken' | 'blocked' — one call always resolves exactly one layer
-  function applyHitToBoss(boss, element){
+  // returns 'killed' | 'shield-broken' | 'blocked' | 'damaged'
+  function applyHitToBoss(boss, element, opts={}){
     if(boss.layerIndex < boss.shieldLayers.length){
       const layer = boss.shieldLayers[boss.layerIndex];
       const matches = layer.type === 'black' || (layer.type === 'element' && layer.element === element);
@@ -3879,14 +4157,48 @@
       flashShieldBlock(boss, activeRing);
       return 'blocked';
     }
+    const { amount, isCrit } = resolveDamage(fighter, boss, BASE_ATTACK_DAMAGE, { quality: opts.quality || 'good', isSuper: !!opts.isSuper, element });
+    boss.health = Math.max(0, boss.health - amount);
     flashHit(boss);
-    killBoss(boss);
-    return 'killed';
+    spawnDamageNumber(boss, amount, isCrit);
+    if(boss.health <= 0){
+      killBoss(boss);
+      return 'killed';
+    }
+    renderBossHealthBar(boss);
+    // Ordinary (non-Super) hits also nudge the boss back a little — Super effects already
+    // carry their own hand-tuned boss-aware knockback at each call site.
+    if(!opts.isSuper) nudgeBack(boss, HIT_NUDGE_AMOUNT * (isCrit ? CRIT_NUDGE_BONUS_MULT : 1) * BOSS_KNOCKBACK_SUSCEPTIBILITY, audioCtx.currentTime);
+    return 'damaged';
   }
 
-  // returns 'killed' | 'shield-broken' | 'blocked'
-  function applyHitToEnemy(enemy, element){
-    if(enemy.isBoss) return applyHitToBoss(enemy, element);
+  // Applies a landed hit's health damage once shield has been ruled out — shared by the
+  // no-shield branch and the shield-bypass branch of applyHitToEnemy below.
+  // returns 'killed' | 'damaged'
+  function damageEnemyHealth(enemy, element, opts){
+    const { amount, isCrit } = resolveDamage(fighter, enemy, BASE_ATTACK_DAMAGE, { quality: opts.quality || 'good', isSuper: !!opts.isSuper, element });
+    enemy.health = Math.max(0, enemy.health - amount);
+    flashHit(enemy);
+    spawnDamageNumber(enemy, amount, isCrit);
+    if(enemy.health <= 0){
+      killEnemy(enemy);
+      return 'killed';
+    }
+    renderHealthBar(enemy);
+    // Normal enemies survive more hits now, so knockback becomes an important secondary
+    // tool — it buys the player time even before a target is actually dead. Super effects
+    // already carry their own hand-tuned knockback at each call site, so skip it here for
+    // those to avoid double-nudging.
+    if(!opts.isSuper){
+      const susceptibility = enemy.knockbackSusceptibility ?? DEFAULT_KNOCKBACK_SUSCEPTIBILITY;
+      nudgeBack(enemy, HIT_NUDGE_AMOUNT * (isCrit ? CRIT_NUDGE_BONUS_MULT : 1) * susceptibility, audioCtx.currentTime);
+    }
+    return 'damaged';
+  }
+
+  // returns 'killed' | 'shield-broken' | 'blocked' | 'damaged'
+  function applyHitToEnemy(enemy, element, opts={}){
+    if(enemy.isBoss) return applyHitToBoss(enemy, element, opts);
     if(enemy.shield){
       const matches = enemy.shield.type === 'black' || (enemy.shield.type === 'element' && enemy.shield.element === element);
       if(matches){
@@ -3894,10 +4206,8 @@
         if(bypass){
           enemy.shield = null;
           enemy.shieldQueue = [];
-          flashHit(enemy);
-          killEnemy(enemy);
           nudgeBack(enemy, HIT_KNOCKBACK_AMOUNT, audioCtx.currentTime);
-          return 'killed';
+          return damageEnemyHealth(enemy, element, opts);
         }
         breakShield(enemy);
         return 'shield-broken';
@@ -3906,9 +4216,7 @@
       flashShieldBlock(enemy);
       return 'blocked';
     }
-    flashHit(enemy);
-    killEnemy(enemy);
-    return 'killed';
+    return damageEnemyHealth(enemy, element, opts);
   }
 
   // ---------- movement ----------
@@ -3989,7 +4297,7 @@
 
     enemies.forEach(e => {
       if(!e.alive || !enemyOccupiesLane(e, laneIdx, now)) return;
-      const r = applyHitToEnemy(e, element);
+      const r = applyHitToEnemy(e, element, superOpts('good'));
       addScore(Math.round(scoreForHit('good', element, r) * .35));
     });
 
@@ -4201,7 +4509,7 @@
       const waterLanes = (mods.pressureJet || mods.undertow) ? [currentLaneIdx] : [0,1,2,3];
       waterLanes.forEach(laneIdx => {
         enemies.filter(e=>e.alive&&enemyOccupiesLane(e,laneIdx,now)).forEach(e=>{
-          const r=applyHitToEnemy(e,'water');
+          const r=applyHitToEnemy(e,'water',superOpts('good'));
           addScore(Math.round(scoreForHit('good','water',r)*.30*power));
           if(e.alive) nudgeBack(e,e.isBoss?.012:.03,now);
         });
@@ -4228,8 +4536,8 @@
   function earthWavePulse(now,weakened){
     superFieldFx('fx-seismic-wave',560);
     playMutationTone('earth-wave',now,.28,weakened?.45:.75);
-enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addScore(Math.round(scoreForHit(weakened?'good':'perfect','earth',r)*(weakened?.25:.45)));if(e.alive)nudgeBack(e,(e.isBoss?(mods.seismicLock?.047:.035):.10)*(weakened?.55:1),now);});superHitAllCrates('earth',now,.10*(weakened?.55:1));}
-  function startMagmaRift(laneIdx,duration,weakened){const endAt=audioCtx.currentTime+duration,timer=setInterval(()=>{if(mode!=='playing'||audioCtx.currentTime>=endAt){clearInterval(timer);return;}const now=audioCtx.currentTime;superLaneFx('fx-magma-rift',laneIdx,520);playMutationTone('earth-magma',now,.20,weakened?.35:.6);enemies.filter(e=>e.alive&&enemyOccupiesLane(e,laneIdx,now)).forEach(e=>{const r=applyHitToEnemy(e,'earth');addScore(Math.round(scoreForHit('good','earth',r)*(weakened?.20:.34)));});superHitCratesInLane(laneIdx,'earth',now,0);},850);}
+enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOpts(weakened?'good':'perfect'));addScore(Math.round(scoreForHit(weakened?'good':'perfect','earth',r)*(weakened?.25:.45)));if(e.alive)nudgeBack(e,(e.isBoss?(mods.seismicLock?.047:.035):.10)*(weakened?.55:1),now);});superHitAllCrates('earth',now,.10*(weakened?.55:1));}
+  function startMagmaRift(laneIdx,duration,weakened){const endAt=audioCtx.currentTime+duration,timer=setInterval(()=>{if(mode!=='playing'||audioCtx.currentTime>=endAt){clearInterval(timer);return;}const now=audioCtx.currentTime;superLaneFx('fx-magma-rift',laneIdx,520);playMutationTone('earth-magma',now,.20,weakened?.35:.6);enemies.filter(e=>e.alive&&enemyOccupiesLane(e,laneIdx,now)).forEach(e=>{const r=applyHitToEnemy(e,'earth',superOpts('good'));addScore(Math.round(scoreForHit('good','earth',r)*(weakened?.20:.34)));});superHitCratesInLane(laneIdx,'earth',now,0);},850);}
 
   function activateFaultLine(now, laneIdx, duration, weakened, isPrimary){
     if(isPrimary){
@@ -4240,7 +4548,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
 
       enemies.forEach(e=>{
         if(!e.alive || !enemyOccupiesLane(e,laneIdx,now)) return;
-        const r = applyHitToEnemy(e,'earth');
+        const r = applyHitToEnemy(e,'earth',superOpts('good'));
         addScore(Math.round(scoreForHit('good','earth',r) * (weakened ? .22 : .40)));
 
         if(e.alive){
@@ -4353,9 +4661,9 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
       const pick=laneTargets[Math.floor(Math.random()*laneTargets.length)];
       const target=pick.targets.sort((a,b)=>enemyProgress(b,tnow)-enemyProgress(a,tnow))[0];
       showWildfireJump(source.el,target.el);
-      const r=applyHitToEnemy(target,'fire');addScore(Math.round(scoreForHit('good','fire',r)*.35*laserMult));
+      const r=applyHitToEnemy(target,'fire',superOpts('good'));addScore(Math.round(scoreForHit('good','fire',r)*.35*laserMult));
     }
-    function hitLane(l,m=1){targets(l).forEach(e=>{const r=applyHitToEnemy(e,'fire');addScore(Math.round(scoreForHit('perfect','fire',r)*laserMult*m));if(r==='killed')wildfire(e,l);});superHitCratesInLane(l,'fire',audioCtx.currentTime,0);}
+    function hitLane(l,m=1){targets(l).forEach(e=>{const r=applyHitToEnemy(e,'fire',superOpts('perfect'));addScore(Math.round(scoreForHit('perfect','fire',r)*laserMult*m));if(r==='killed')wildfire(e,l);});superHitCratesInLane(l,'fire',audioCtx.currentTime,0);}
       if(mods.focusedHeat && currentLaneIdx === fireLaserLastLane && (audioCtx.currentTime - fireLaserLaneChangedAt) >= .5){
         if(lastFocusedVisualLane !== currentLaneIdx || audioCtx.currentTime - lastFocusedVisualAt > .55){
           superLaneFx('fx-focused-heat', currentLaneIdx, 560);
@@ -4466,7 +4774,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
     // The gust itself counts as one Air hit, so elemental shields react to the Super.
     enemies.forEach(e=>{
       if(!e.alive)return;
-      const r = applyHitToEnemy(e,'air');
+      const r = applyHitToEnemy(e,'air',superOpts('good'));
       addScore(Math.round(scoreForHit('good','air',r) * .35 * powerMult));
     });
     superHitAllCrates('air', now, (KNOCKBACK_AMOUNT + bonus) * powerMult);
@@ -4501,9 +4809,9 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
     superLaneFx('fx-pressure-jet', currentLaneIdx, duration*1000);
     startTimedMutationPulse((t,i)=>{ if(i%2===0) playMutationTone('water-pressure',t,.08,.28); },duration,520);
 
-    const endAt=now+duration,timer=setInterval(()=>{if(mode!=='playing'||audioCtx.currentTime>=endAt){clearInterval(timer);return;}const tnow=audioCtx.currentTime;const ts=enemies.filter(e=>e.alive&&enemyOccupiesLane(e,currentLaneIdx,tnow)).sort((a,b)=>enemyProgress(b,tnow)-enemyProgress(a,tnow)).slice(0,2);ts.forEach(e=>{const r=applyHitToEnemy(e,'water');addScore(Math.round(scoreForHit('good','water',r)*.55*(power||1)));if(e.alive)nudgeBack(e,e.isBoss?.01:.025,tnow);});superHitCratesInLane(currentLaneIdx,'water',tnow,.025*(power||1));},280);
+    const endAt=now+duration,timer=setInterval(()=>{if(mode!=='playing'||audioCtx.currentTime>=endAt){clearInterval(timer);return;}const tnow=audioCtx.currentTime;const ts=enemies.filter(e=>e.alive&&enemyOccupiesLane(e,currentLaneIdx,tnow)).sort((a,b)=>enemyProgress(b,tnow)-enemyProgress(a,tnow)).slice(0,2);ts.forEach(e=>{const r=applyHitToEnemy(e,'water',superOpts('good'));addScore(Math.round(scoreForHit('good','water',r)*.55*(power||1)));if(e.alive)nudgeBack(e,e.isBoss?.01:.025,tnow);});superHitCratesInLane(currentLaneIdx,'water',tnow,.025*(power||1));},280);
   }
-  function scheduleTidalSurges(now,duration,power){for(let i=1;i<=Math.max(1,Math.floor(duration/2));i++)setTimeout(()=>{if(mode!=='playing'||audioCtx.currentTime>now+duration+.1)return;superFieldFx('fx-tidal-surge',560);playMutationTone('water-wave',audioCtx.currentTime,.32,.7);const tnow=audioCtx.currentTime;enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'water');addScore(Math.round(scoreForHit('good','water',r)*.18*(power||1)));if(e.alive)nudgeBack(e,(e.isBoss?.025:.065)*(power||1),tnow);});superHitAllCrates('water',tnow,.065*(power||1));},i*2000);}
+  function scheduleTidalSurges(now,duration,power){for(let i=1;i<=Math.max(1,Math.floor(duration/2));i++)setTimeout(()=>{if(mode!=='playing'||audioCtx.currentTime>now+duration+.1)return;superFieldFx('fx-tidal-surge',560);playMutationTone('water-wave',audioCtx.currentTime,.32,.7);const tnow=audioCtx.currentTime;enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'water',superOpts('good'));addScore(Math.round(scoreForHit('good','water',r)*.18*(power||1)));if(e.alive)nudgeBack(e,(e.isBoss?.025:.065)*(power||1),tnow);});superHitAllCrates('water',tnow,.065*(power||1));},i*2000);}
 
 
   function syncScheduledCrateVisibility(crate, now){
@@ -4665,7 +4973,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
           .filter(e => e.alive && enemyOccupiesLane(e, currentLaneIdx, now))
           .sort((a,b) => enemyProgress(b,now) - enemyProgress(a,now))[0];
         if(target){
-          const result = applyHitToEnemy(target, 'water');
+          const result = applyHitToEnemy(target, 'water', superOpts('perfect'));
           addScore(Math.round(scoreForHit('perfect','water',result) * 0.5));
         }
       }
@@ -4680,7 +4988,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
               .filter(e => e.alive && enemyOccupiesLane(e, currentLaneIdx, tnow))
               .sort((a,b) => enemyProgress(b,tnow) - enemyProgress(a,tnow))[0];
             if(target){
-              const result = applyHitToEnemy(target, 'water');
+              const result = applyHitToEnemy(target, 'water', superOpts('good'));
               addScore(Math.round(scoreForHit('good','water',result) * 0.35));
             }
           }, beatDur * 1000);
@@ -4785,6 +5093,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
     if(element === 'fire' && mods.overheat && audioCtx.currentTime < fireOverheatExpire) base *= 1.35;
     if(result === 'killed') return Math.round(base);
     if(result === 'shield-broken') return Math.round(base * 0.5);
+    if(result === 'damaged') return Math.round(base * 0.35); // chip damage off multi-HP enemies still earns something
     return 0;
   }
 
@@ -4880,7 +5189,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
         if(behind) nudgeBack(behind, 0.1, now);
       }
 
-      const result = applyHitToEnemy(target, p.element);
+      const result = applyHitToEnemy(target, p.element, { quality: p.quality });
 
         addScore(Math.round(scoreForHit(p.quality, p.element, result) * weakMult));
 
@@ -5175,7 +5484,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
 
     for(const z of (mods.cyclones||[])){if(now>=z.nextPulse){enemies.forEach(e=>{if(e.alive&&enemyOccupiesLane(e,z.laneIdx,now))nudgeBack(e,e.isBoss?.015:.035,now);});activeCratesInLane(z.laneIdx,now).forEach(c=>nudgeBack(c,.035,now));z.nextPulse=now+.8;}}
     for(const z of (mods.undertows||[])){if(now>=z.nextPulse){enemies.forEach(e=>{if(e.alive&&enemyOccupiesLane(e,z.laneIdx,now))nudgeBack(e,e.isBoss?.012:.028,now);});superHitCratesInLane(z.laneIdx,'water',now,.028);z.nextPulse=now+.9;}}
-    mods.burningGrounds=(mods.burningGrounds||[]).filter(z=>{if(now>z.expire){z.el.remove();return false;}if(now>=z.nextTick){enemies.filter(e=>e.alive&&enemyOccupiesLane(e,z.laneIdx,now)).forEach(e=>{const r=applyHitToEnemy(e,'fire');addScore(Math.round(scoreForHit('good','fire',r)*.22));});z.nextTick=now+.9;}return true;});
+    mods.burningGrounds=(mods.burningGrounds||[]).filter(z=>{if(now>z.expire){z.el.remove();return false;}if(now>=z.nextTick){enemies.filter(e=>e.alive&&enemyOccupiesLane(e,z.laneIdx,now)).forEach(e=>{const r=applyHitToEnemy(e,'fire',superOpts('good'));addScore(Math.round(scoreForHit('good','fire',r)*.22));});z.nextTick=now+.9;}return true;});
 
     if(mods.scorchFlames && mods.scorchFlames.length){
       const stillActive = [];
@@ -5190,7 +5499,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
           const enemyY = enemyBox.top + enemyBox.height/2;
           const triggerDistance = Math.max(10, (enemyBox.height + flameBox.height) * 0.35);
           if(Math.abs(enemyY - flameY) <= triggerDistance){
-            const result = applyHitToEnemy(e, 'fire');
+            const result = applyHitToEnemy(e, 'fire', superOpts('good'));
             addScore(Math.round(scoreForHit('good', 'fire', result) * 0.35));
             touched = true;
             break;
@@ -6969,9 +7278,11 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
     currentScreen = 'tempo';
     overlay.classList.remove('hidden');
 
+    const range = BPM_WHEEL_RANGE[chosenDifficulty] || BPM_WHEEL_RANGE.normal;
+    const defaultBPM = BPM_STARTING[chosenDifficulty] || BPM_STARTING.normal;
     const tempos = [];
-    for(let bpm = 60; bpm <= 220; bpm += 4) tempos.push(bpm);
-    let selectedBPM = 88;
+    for(let bpm = range.min; bpm <= range.max; bpm += 4) tempos.push(bpm);
+    let selectedBPM = defaultBPM;
 
     overlay.innerHTML = `
       <div class="tempo-screen">
@@ -7045,9 +7356,9 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
     });
     document.getElementById('backFromTempo').addEventListener('click', showDifficultySelect);
 
-    updateTempoSelection(88, false);
+    updateTempoSelection(defaultBPM, false);
     requestAnimationFrame(() => {
-      const standard = items.find(x => Number(x.dataset.bpm) === 88);
+      const standard = items.find(x => Number(x.dataset.bpm) === defaultBPM);
       if(standard) wheel.scrollLeft = standard.offsetLeft - wheel.clientWidth/2 + standard.clientWidth/2;
     });
   }
@@ -7170,7 +7481,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth');addSco
     ensureAudioCtx();
     fighter = chosenFighter || 'fire';
     difficulty = chosenDifficulty || 'normal';
-    startingBPM = Number(chosenStartingBPM) || 88;
+    startingBPM = Number(chosenStartingBPM) || BPM_STARTING[difficulty] || BPM_STARTING.normal;
     superMeter = 0; superReady = false; activeSuperExpire = 0; encoreExpire = 0; encoreAvailable = false;
     powerCrates = [];
     activePowerups = { multishotUntil:0, piercingUntil:0 };
