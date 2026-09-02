@@ -2319,6 +2319,14 @@
   const HIT_NUDGE_AMOUNT = 0.09;
   const CRIT_NUDGE_BONUS_MULT = 1.6; // crits shove harder
 
+  // Universal Super trigger burst (see fireSuperActivationBlast): every Super press, on top
+  // of whatever the chosen fighter's own elemental effect does, lands one light character-
+  // element tick on every enemy on screen and shoves back anyone already past the halfway
+  // point of their approach. A shared floor under every build, not a replacement for it.
+  const SUPER_TRIGGER_DAMAGE_MULT = 0.35; // fraction of a normal Super tick's damage
+  const SUPER_TRIGGER_KNOCKBACK = 0.16;   // fraction of travel progress shoved back
+  const SUPER_TRIGGER_PROGRESS_THRESHOLD = 0.5; // "50% or closer" to the player
+
   // Damage / crit. See resolveDamage() — the single choke point all hit resolution should
   // route damage math through, so future upgrades/relics (crit-chance bonuses, Perfect crit
   // bonuses, crit-damage multipliers, "crits pierce/knockback/trigger elemental effects",
@@ -2329,6 +2337,9 @@
   const BASE_CRIT_CHANCE = 0.02;
   const PERFECT_CRIT_BONUS = 0.08; // 0.02 + 0.08 = 0.10 total crit chance on a Perfect hit
   const CRIT_DAMAGE_MULTIPLIER = 2.0;
+  const WATER_SUPER_OFFLANE_MULT = 0.5; // off-lane hits during Water Super, see resolveCast
+  const ECHO_SHOT_DAMAGE_MULT = 0.5;    // Echo Shot follow-up projectile, see resolveCast
+  const SPLIT_SHOT_DAMAGE_MULT = 0.5;   // Split Shot secondary projectiles, see resolveCast
 
   // Floating damage numbers. Super is intentionally allowed to flood the screen with
   // several of these at once (see spawnDamageNumber) — no merging/aggregation — so keep
@@ -2532,10 +2543,15 @@
   let notes = [];
   let dmgStacks = {};
   let harmoniousStacks = {};
+  let dmgPowerStacks = {};
   let bossHunterStacks = 0;
   let fasterChargeStacks = 0;
   let fighterSuperStacks = {};
-  let mods = { elementScoreMult: {}, elementBypassChance: {}, pierceCount: 0 };
+  let echoShotCounts = {};
+  let mods = {
+    elementScoreMult: {}, elementBypassChance: {}, elementDamageMult: {}, pierceCount: 0,
+    perfectCritBonus: 0, echoShotEvery: 3
+  };
   let noteEls = [], playheadEl = null;
   let punishmentUsedThisBar = false, lastBarIdx = -1;
   let bossSpawnedThisLevel = false;
@@ -3975,11 +3991,14 @@
   //   attackContext: { quality: 'good'|'perfect', isSuper: bool, element }
   function resolveDamage(attacker, target, baseDamage, attackContext={}){
     const quality = attackContext.quality || 'good';
+    const element = attackContext.element;
     let amount = baseDamage;
     if(attackContext.isSuper) amount *= SUPER_DAMAGE_MULTIPLIER;
+    if(attackContext.powerMult != null) amount *= attackContext.powerMult;
+    if(element && mods.elementDamageMult[element]) amount *= mods.elementDamageMult[element];
 
     let critChance = BASE_CRIT_CHANCE;
-    if(quality === 'perfect') critChance += PERFECT_CRIT_BONUS;
+    if(quality === 'perfect') critChance += PERFECT_CRIT_BONUS + (mods.perfectCritBonus || 0);
     critChance = Math.min(1, critChance);
     const isCrit = Math.random() < critChance;
     if(isCrit) amount *= CRIT_DAMAGE_MULTIPLIER;
@@ -4208,7 +4227,7 @@
       flashShieldBlock(boss, activeRing);
       return 'blocked';
     }
-    const { amount, isCrit } = resolveDamage(fighter, boss, BASE_ATTACK_DAMAGE, { quality: opts.quality || 'good', isSuper: !!opts.isSuper, element });
+    const { amount, isCrit } = resolveDamage(fighter, boss, BASE_ATTACK_DAMAGE, { quality: opts.quality || 'good', isSuper: !!opts.isSuper, powerMult: opts.powerMult, element });
     boss.health = Math.max(0, boss.health - amount);
     flashHit(boss);
     spawnDamageNumber(boss, amount, isCrit);
@@ -4227,7 +4246,7 @@
   // no-shield branch and the shield-bypass branch of applyHitToEnemy below.
   // returns 'killed' | 'damaged'
   function damageEnemyHealth(enemy, element, opts){
-    const { amount, isCrit } = resolveDamage(fighter, enemy, BASE_ATTACK_DAMAGE, { quality: opts.quality || 'good', isSuper: !!opts.isSuper, element });
+    const { amount, isCrit } = resolveDamage(fighter, enemy, BASE_ATTACK_DAMAGE, { quality: opts.quality || 'good', isSuper: !!opts.isSuper, powerMult: opts.powerMult, element });
     enemy.health = Math.max(0, enemy.health - amount);
     flashHit(enemy);
     spawnDamageNumber(enemy, amount, isCrit);
@@ -4343,13 +4362,22 @@
   }
 
 
+  // Fires on every Super press, before whichever elemental effect activateSuperEffect()
+  // runs — a light character-element tick on every enemy on screen (so the board visibly
+  // "flinches" a beat before the real effect lands), plus a shove for anyone already past
+  // SUPER_TRIGGER_PROGRESS_THRESHOLD of their approach. This is additive: it doesn't replace
+  // or scale down whatever the chosen fighter's own Super effect does.
   function fireSuperActivationBlast(element, now){
     const laneIdx = currentLaneIdx;
 
     enemies.forEach(e => {
-      if(!e.alive || !enemyOccupiesLane(e, laneIdx, now)) return;
-      const r = applyHitToEnemy(e, element, superOpts('good'));
-      addScore(Math.round(scoreForHit('good', element, r) * .35));
+      if(!e.alive) return;
+      const r = applyHitToEnemy(e, element, { quality:'good', isSuper:true, powerMult: SUPER_TRIGGER_DAMAGE_MULT });
+      addScore(Math.round(scoreForHit('good', element, r) * .12));
+      if(e.alive && enemyProgress(e, now) >= SUPER_TRIGGER_PROGRESS_THRESHOLD){
+        const susceptibility = e.isBoss ? BOSS_KNOCKBACK_SUSCEPTIBILITY : (e.knockbackSusceptibility ?? DEFAULT_KNOCKBACK_SUSCEPTIBILITY);
+        nudgeBack(e, SUPER_TRIGGER_KNOCKBACK * susceptibility, now);
+      }
     });
 
     superHitCratesInLane(laneIdx, element, now, .035);
@@ -4968,6 +4996,29 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
 
     fireProjectile(element, currentLaneIdx, quality);
 
+    // Echo Shot: every mods.echoShotEvery shots of an element, fire one extra weaker
+    // follow-up shot in the same lane. Counted per element so specializing in one element
+    // (see the elementDamageMult "Power" upgrades) also pays off here.
+    if(mods.echoShot){
+      const every = Math.max(1, mods.echoShotEvery || 3);
+      const count = (echoShotCounts[element] || 0) + 1;
+      if(count >= every){
+        echoShotCounts[element] = 0;
+        fireProjectile(element, currentLaneIdx, quality, { weak:true, powerMult: ECHO_SHOT_DAMAGE_MULT });
+      } else {
+        echoShotCounts[element] = count;
+      }
+    }
+
+    // Split Shot: every attack also fires a weaker copy into both valid adjacent lanes
+    // (Wide Cast only picks one random neighbor) — stacks with Wide Cast rather than
+    // replacing it, per the "modifiers should combine" build philosophy.
+    if(mods.splitShot){
+      [currentLaneIdx - 1, currentLaneIdx + 1].filter(l => l >= 0 && l <= 3).forEach(li => {
+        fireProjectile(element, li, quality, { weak:true, powerMult: SPLIT_SHOT_DAMAGE_MULT });
+      });
+    }
+
     if(activePowerups.multishotUntil > now){
       const extraLanes = [currentLaneIdx - 1, currentLaneIdx + 1].filter(l => l >= 0 && l <= 3);
       extraLanes.forEach(li => fireProjectile(element, li, quality, { weak:true }));
@@ -4981,11 +5032,14 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
       }
     }
 
-    // Water Super: every successful hit also fires into the other three lanes
+    // Water Super: every successful hit also fires into the other three lanes, at reduced
+    // power — this was landing full-strength hits in all four lanes on every note for the
+    // whole Super window, badly outscaling every other fighter's Super (flagged as "quite
+    // OP"). The off-lane shots are now weaker call-outs, not a second full attack.
     if(fighter === 'water' && now < activeSuperExpire && !mods.pressureJet){
       for(let li = 0; li < 4; li++){
         if(li === currentLaneIdx) continue;
-        fireProjectile(element, li, quality);
+        fireProjectile(element, li, quality, { weak:true, powerMult: WATER_SUPER_OFFLANE_MULT });
       }
 
       if(quality === 'perfect' && mods.riptide){
@@ -5083,6 +5137,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     const tailwindPierce = (mods.tailwind && now < (mods.tailwindUntil || 0)) ? 1 : 0;
     const pierceDepth = (mods.pierceCount || 0) + tempPierce + tailwindPierce;
     const weak = !!(opts && opts.weak);
+    const powerMult = (opts && opts.powerMult != null) ? opts.powerMult : 1;
 
     const stageH = stageEl.clientHeight;
     const hitLineY = stageH - 64 - 1;
@@ -5118,7 +5173,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     lanesEls[laneIdx].appendChild(el);
 
     projectiles.push({
-      el, laneIdx, element, quality, weak,
+      el, laneIdx, element, quality, weak, powerMult,
       targetQueue,
       targetIndex: 0,
       pierceCountVisual: 0,
@@ -5240,7 +5295,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
         if(behind) nudgeBack(behind, 0.1, now);
       }
 
-      const result = applyHitToEnemy(target, p.element, { quality: p.quality });
+      const result = applyHitToEnemy(target, p.element, { quality: p.quality, powerMult: p.powerMult });
 
         addScore(Math.round(scoreForHit(p.quality, p.element, result) * weakMult));
 
@@ -5751,7 +5806,10 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     }
     if(difficulty !== 'endless' && levelIndex >= TOTAL_LEVELS){ showVictory(); return; }
     mode = 'upgrade';
-    rerollsLeft = difficulty === 'easy' ? 2 : 1;
+    // Easy/Normal get generous rerolls to encourage experimenting with the build; Hard
+    // withholds them entirely (denser pressure should also mean committing to what you're
+    // offered), Extreme/Endless keep the original single reroll.
+    rerollsLeft = (difficulty === 'easy' || difficulty === 'normal') ? 2 : (difficulty === 'hard' ? 0 : 1);
     currentChoices = pickUpgrades(3);
     renderUpgradeOverlay();
   }
@@ -5816,6 +5874,16 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
           apply: () => { mods.elementScoreMult[el] = (mods.elementScoreMult[el] || 1) * 1.5; harmoniousStacks[el] = hStacks + 1; }
         });
       }
+      const pStacks = dmgPowerStacks[el] || 0;
+      if(pStacks < stackCap(MAX_ELEMENT_STACK)){
+        pool.push({
+          id: 'dmgpower-'+el+'-'+(pStacks+1), category: 'power',
+          title: cap(el) + ' Power ' + toRoman(pStacks+1),
+          glyph: ELEMENT_GLYPH[el],
+          desc: cap(el) + ' hits deal more damage.',
+          apply: () => { mods.elementDamageMult[el] = (mods.elementDamageMult[el] || 1) * 1.15; dmgPowerStacks[el] = pStacks + 1; }
+        });
+      }
       const sStacks = dmgStacks[el] || 0;
       if(sStacks < stackCap(MAX_ELEMENT_STACK)){
         pool.push({
@@ -5865,6 +5933,24 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
         apply: () => { mods.wideCast = true; }
       });
     }
+    if(!mods.splitShot){
+      pool.push({
+        id: 'split-shot', category: 'combat',
+        title: 'Split Shot',
+        glyph: '⑂',
+        desc: 'Every attack also fires weaker copies into both neighboring lanes at once.',
+        apply: () => { mods.splitShot = true; }
+      });
+    }
+    if(!mods.echoShot){
+      pool.push({
+        id: 'echo-shot', category: 'combat',
+        title: 'Echo Shot',
+        glyph: '∿',
+        desc: 'Every ' + (mods.echoShotEvery || 3) + ' shots of an element, fire an extra weaker follow-up shot in the same lane.',
+        apply: () => { mods.echoShot = true; }
+      });
+    }
     if(!mods.perfectBurst){
       pool.push({
         id: 'perfect-burst', category: 'combat',
@@ -5911,6 +5997,16 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
         glyph: '★',
         desc: 'Perfect hits deal extra flat bonus score, on top of everything else.',
         apply: () => { mods.perfectPowerStacks = stacks + 1; }
+      });
+    }
+    if((mods.perfectCritStacks || 0) < stackCap(4)){
+      const stacks = mods.perfectCritStacks || 0;
+      pool.push({
+        id: 'perfect-crit-'+(stacks+1), category: 'power',
+        title: 'Perfect Focus ' + toRoman(stacks+1),
+        glyph: '◆',
+        desc: 'Perfect hits gain an extra 5% crit chance, on top of the crit boost Perfects already give.',
+        apply: () => { mods.perfectCritBonus = (mods.perfectCritBonus || 0) + 0.05; mods.perfectCritStacks = stacks + 1; }
       });
     }
     if(!mods.comboPower){
@@ -6165,7 +6261,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     if(['encore','ricochet','echo-current','wildfire','crosswind','tremor-network'].includes(item.id)) return 'legendary';
 
     if([
-      'wide-cast','perfect-burst','heavy-hit',
+      'wide-cast','perfect-burst','heavy-hit','split-shot','echo-shot',
       'overheat','jetstream','riptide',
       'aftershock','expanding-crack','seismic-lock',
       'second-wind','scorch-trail'
@@ -6197,6 +6293,9 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     } else if(item.id.startsWith('stronger-')){
       const el = ELEMENTS.find(e => item.id.includes('-'+e+'-'));
       stack = (dmgStacks[el] || 0) + 1;
+    } else if(item.id.startsWith('dmgpower-')){
+      const el = ELEMENTS.find(e => item.id.includes('-'+e+'-'));
+      stack = (dmgPowerStacks[el] || 0) + 1;
     } else if(item.id.startsWith('pierce-')){
       stack = (mods.pierceCount || 0) + 1;
     } else if(item.id.startsWith('boss-hunter-')){
@@ -6209,6 +6308,8 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
       stack = (mods.crushingBlowStacks || 0) + 1;
     } else if(item.id.startsWith('perfect-power-')){
       stack = (mods.perfectPowerStacks || 0) + 1;
+    } else if(item.id.startsWith('perfect-crit-')){
+      stack = (mods.perfectCritStacks || 0) + 1;
     } else {
       const fam = ['hotter-beam','greater-gust','deep-fracture','extended-flood']
         .find(k => item.id.startsWith(k+'-'));
@@ -6576,6 +6677,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     const clone = { ...real };
     clone.elementScoreMult = { ...(real.elementScoreMult || {}) };
     clone.elementBypassChance = { ...(real.elementBypassChance || {}) };
+    clone.elementDamageMult = { ...(real.elementDamageMult || {}) };
     // Transient per-level hazard zones carry DOM/timer state that doesn't
     // belong in a practice arena — start those clean.
     clone.faultLines = [];
@@ -7299,11 +7401,11 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
         </button>
         <button class="mode-btn normal" id="normalBtn2">
           <div class="mb-title">Normal</div>
-          <div class="mb-desc">Baseline battlefield density and pressure.</div>
+          <div class="mb-desc">Baseline battlefield density and pressure, and 2 rerolls per upgrade screen.</div>
         </button>
         <button class="mode-btn hard" id="hardBtn2">
           <div class="mb-title">Hard</div>
-          <div class="mb-desc">Denser enemy waves from the start, plus harder miss punishment.</div>
+          <div class="mb-desc">Denser enemy waves from the start, harder miss punishment, and no rerolls.</div>
         </button>
         <button class="mode-btn extreme" id="extremeBtn2">
           <div class="mb-title">Extreme</div>
@@ -7544,11 +7646,17 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     notes = generateStartingNotes(fighter, difficulty);
     dmgStacks = {};
     harmoniousStacks = {};
+    dmgPowerStacks = {};
     bossHunterStacks = 0;
     fasterChargeStacks = 0;
     fighterSuperStacks = {};
+    echoShotCounts = {};
     sinceCategoryOffered = {};
-    mods = { elementScoreMult:{}, elementBypassChance:{}, pierceCount:0, faultLines:[], scorchFlames:[], burningGrounds:[], cyclones:[], undertows:[], tailwindUntil:0 };
+    mods = {
+      elementScoreMult:{}, elementBypassChance:{}, elementDamageMult:{}, pierceCount:0,
+      perfectCritBonus:0, echoShotEvery:3,
+      faultLines:[], scorchFlames:[], burningGrounds:[], cyclones:[], undertows:[], tailwindUntil:0
+    };
     acquired = [];
     renderBuildChips();
     renderMeasureTrack();
