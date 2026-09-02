@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Rogue Wave">
 <meta name="mobile-web-app-capable" content="yes">
-<title>ROGUE WAVE — Prototype v3.1.1</title>
+<title>ROGUE WAVE — Prototype v3.2.0</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap');
 
@@ -2341,6 +2341,23 @@
   const ECHO_SHOT_DAMAGE_MULT = 0.5;    // Echo Shot follow-up projectile, see resolveCast
   const SPLIT_SHOT_DAMAGE_MULT = 0.5;   // Split Shot secondary projectiles, see resolveCast
 
+  // RPG stats — derived combat effects. Stat gains are purely additive (stats.str += 3,
+  // never a direct damage-formula edit); every derived value below reads the current total,
+  // so any future way of granting a stat point automatically feeds all of it.
+  const STR_DAMAGE_PCT = 0.05;            // +5% damage per Strength
+  const DEX_PROJECTILE_SPEED_PCT = 0.05;  // +5% projectile speed per Dexterity
+  const DEX_PERFECT_CRIT_PCT = 0.02;      // +2% Perfect crit chance per Dexterity
+  const SPI_SUPER_CHARGE_PCT = 0.05;      // +5% Super charge rate per Spirit
+  const CON_HEARTS_PER_POINT = 3;         // every 3 Constitution = +1 max heart
+
+  function strDamageMult(){ return 1 + (stats.str || 0) * STR_DAMAGE_PCT; }
+  function dexProjectileSpeedMult(){ return 1 + (stats.dex || 0) * DEX_PROJECTILE_SPEED_PCT; }
+  function dexPerfectCritBonus(){ return (stats.dex || 0) * DEX_PERFECT_CRIT_PCT; }
+  function spiSuperChargeMult(){ return 1 + (stats.spi || 0) * SPI_SUPER_CHARGE_PCT; }
+  function conBonusHearts(){ return Math.floor((stats.con || 0) / CON_HEARTS_PER_POINT); }
+  function maxLivesCap(){ return MAX_LIVES + conBonusHearts(); }
+  function effectiveProjectileSpeed(){ return PROJECTILE_SPEED * dexProjectileSpeedMult(); }
+
   // Floating damage numbers. Super is intentionally allowed to flood the screen with
   // several of these at once (see spawnDamageNumber) — no merging/aggregation — so keep
   // lifetimes short and the concurrency cap generous rather than trying to combine hits.
@@ -2548,6 +2565,13 @@
   let fasterChargeStacks = 0;
   let fighterSuperStacks = {};
   let echoShotCounts = {};
+  // ---------- RPG stats ----------
+  // A second, player-uncontrolled progression layer alongside the deliberate upgrade
+  // choices: one stat auto-increments after every level clear (see rollLevelUpStat /
+  // showLevelUpScreen), and a handful of upgrade-pool entries let the player grant larger
+  // or multi-stat bumps deliberately. "Upgrades answer what am I building; stats answer
+  // what kind of run am I being dealt."
+  let stats = { str: 0, dex: 0, con: 0, spi: 0 };
   let mods = {
     elementScoreMult: {}, elementBypassChance: {}, elementDamageMult: {}, pierceCount: 0,
     perfectCritBonus: 0, echoShotEvery: 3
@@ -2674,7 +2698,7 @@
 
   // ---------- HUD ----------
   function superThreshold(){
-    return SUPER_THRESHOLDS[fighter] * (mods.superThresholdMult || 1);
+    return SUPER_THRESHOLDS[fighter] * (mods.superThresholdMult || 1) / spiSuperChargeMult();
   }
 
   function setHUD(){
@@ -3992,13 +4016,13 @@
   function resolveDamage(attacker, target, baseDamage, attackContext={}){
     const quality = attackContext.quality || 'good';
     const element = attackContext.element;
-    let amount = baseDamage;
+    let amount = baseDamage * strDamageMult();
     if(attackContext.isSuper) amount *= SUPER_DAMAGE_MULTIPLIER;
     if(attackContext.powerMult != null) amount *= attackContext.powerMult;
     if(element && mods.elementDamageMult[element]) amount *= mods.elementDamageMult[element];
 
     let critChance = BASE_CRIT_CHANCE;
-    if(quality === 'perfect') critChance += PERFECT_CRIT_BONUS + (mods.perfectCritBonus || 0);
+    if(quality === 'perfect') critChance += PERFECT_CRIT_BONUS + (mods.perfectCritBonus || 0) + dexPerfectCritBonus();
     critChance = Math.min(1, critChance);
     const isCrit = Math.random() < critChance;
     if(isCrit) amount *= CRIT_DAMAGE_MULTIPLIER + (mods.critDamageBonus || 0);
@@ -5199,7 +5223,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
 
     const firstEndY = primary ? Math.min(primary.t, 1) * hitLineY : minProgress * hitLineY;
     const dist = Math.max(1, Math.abs(startY - firstEndY));
-    const duration = Math.max(0.06, dist / PROJECTILE_SPEED);
+    const duration = Math.max(0.06, dist / effectiveProjectileSpeed());
 
     const el = document.createElement('div');
     el.className = 'projectile';
@@ -5273,7 +5297,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
       p.segmentStartY = currentY;
       p.segmentEndY = targetY;
       p.segmentStartTime = now;
-      p.segmentDuration = Math.max(0.06, Math.abs(currentY - targetY) / PROJECTILE_SPEED);
+      p.segmentDuration = Math.max(0.06, Math.abs(currentY - targetY) / effectiveProjectileSpeed());
       return true;
     }
 
@@ -5848,17 +5872,62 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     requestAnimationFrame(render);
   }
 
+  // ---------- level-up (automatic stat) screen ----------
+  // Fires once per level clear, before the real upgrade choice — a guaranteed, no-decision
+  // "both sides are leveling up" beat to sit against the enemy-health ramp, distinct from
+  // the deliberate upgrade screen that follows it. See the RPG stats block above.
+  function statLabel(key){
+    return { str:'Strength', dex:'Dexterity', con:'Constitution', spi:'Spirit' }[key];
+  }
+
+  function statSummaryLine(key){
+    if(key === 'str') return `Damage +${Math.round(stats.str * STR_DAMAGE_PCT * 100)}%`;
+    if(key === 'dex') return `Projectile Speed +${Math.round(stats.dex * DEX_PROJECTILE_SPEED_PCT * 100)}% · Perfect Crit +${Math.round(stats.dex * DEX_PERFECT_CRIT_PCT * 100)}%`;
+    if(key === 'spi') return `Super Charge +${Math.round(stats.spi * SPI_SUPER_CHARGE_PCT * 100)}%`;
+    if(key === 'con'){
+      const into = stats.con % CON_HEARTS_PER_POINT;
+      if(into === 0) return `+1 Max Heart! (${conBonusHearts()} total)`;
+      return `Toughness ${into}/${CON_HEARTS_PER_POINT} to next heart`;
+    }
+    return '';
+  }
+
+  function rollLevelUpStat(){
+    const keys = ['str','dex','con','spi'];
+    const key = keys[Math.floor(Math.random() * keys.length)];
+    stats[key] = (stats[key] || 0) + 1;
+    return key;
+  }
+
+  function showLevelUpScreen(clearedLevel, statKey, onContinue){
+    hideGrooveSoloUI();
+    overlay.classList.remove('hidden');
+    overlay.innerHTML = `
+      <h2>Level ${clearedLevel} Cleared</h2>
+      <p style="text-align:center;font-size:20px;font-weight:800;letter-spacing:0.04em;margin:14px 0 4px">${statLabel(statKey)} ↑</p>
+      <p style="text-align:center;opacity:0.85;margin-bottom:6px">${statSummaryLine(statKey)}</p>
+      <p style="text-align:center;opacity:0.55;font-size:12px;letter-spacing:0.06em;margin-bottom:20px">STR ${stats.str} · DEX ${stats.dex} · CON ${stats.con} · SPI ${stats.spi}</p>
+      <div class="mode-choices" style="max-width:220px;margin:0 auto">
+        <button class="primary" id="levelUpContinueBtn" style="width:100%">Continue</button>
+      </div>`;
+    document.getElementById('levelUpContinueBtn').addEventListener('click', onContinue);
+  }
+
   function onLevelCleared(){
     if(mods.recovery && !damageTakenThisLevel && lives < START_LIVES){
-      lives = Math.min(MAX_LIVES, lives + 1);
+      lives = Math.min(maxLivesCap(), lives + 1);
     }
     if(difficulty !== 'endless' && levelIndex >= TOTAL_LEVELS){ showVictory(); return; }
     mode = 'upgrade';
-    // Easy/Normal get generous rerolls to encourage experimenting with the build; Hard/
-    // Extreme/Endless keep one.
-    rerollsLeft = (difficulty === 'easy' || difficulty === 'normal') ? 2 : 1;
-    currentChoices = pickUpgrades(3);
-    renderUpgradeOverlay();
+
+    const statKey = rollLevelUpStat();
+    showLevelUpScreen(levelIndex, statKey, () => {
+      // Easy/Normal get generous rerolls to encourage experimenting with the build; Hard/
+      // Extreme/Endless keep one.
+      rerollsLeft = (difficulty === 'easy' || difficulty === 'normal') ? 2 : 1;
+      currentChoices = pickUpgrades(3);
+      renderUpgradeOverlay();
+    });
   }
 
   function stackCap(normalCap){
@@ -6112,6 +6181,48 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
         apply: () => { mods.soloPower = true; }
       });
     }
+    // ---------- RPG stat upgrades ----------
+    // Deliberate, bigger stat grabs to sit alongside the automatic +1/level roll (see
+    // rollLevelUpStat). Stat gains are always additive (stats.x += n) — apply() never
+    // touches a derived combat value directly, so every source of stat points (this pool,
+    // the automatic roll, anything added later) feeds the same formulas in strDamageMult()
+    // etc. Single-point commons let a player double down on one stat by choice, not just
+    // by the level-up roll; the named +3/mixed picks are the more exciting mid-tier finds.
+    pool.push({ id:'str-point', category:'power', title:'Strength +1', glyph:'●',
+      desc:'+5% damage.', apply:()=>{ stats.str += 1; } });
+    pool.push({ id:'dex-point', category:'power', title:'Dexterity +1', glyph:'●',
+      desc:'+5% projectile speed, +2% Perfect crit chance.', apply:()=>{ stats.dex += 1; } });
+    pool.push({ id:'con-point', category:'power', title:'Constitution +1', glyph:'●',
+      desc:`Toughness — every ${CON_HEARTS_PER_POINT} points grants +1 max heart.`, apply:()=>{ stats.con += 1; } });
+    pool.push({ id:'spi-point', category:'power', title:'Spirit +1', glyph:'●',
+      desc:'+5% Super charge rate.', apply:()=>{ stats.spi += 1; } });
+
+    pool.push({ id:'gym-rat', category:'power', rarity:'uncommon', title:'Gym Rat', glyph:'▲',
+      desc:'Strength +3.', apply:()=>{ stats.str += 3; } });
+    pool.push({ id:'quick-hands', category:'power', rarity:'uncommon', title:'Quick Hands', glyph:'▲',
+      desc:'Dexterity +3.', apply:()=>{ stats.dex += 3; } });
+    pool.push({ id:'iron-constitution', category:'power', rarity:'uncommon', title:'Iron Constitution', glyph:'▲',
+      desc:'Constitution +3.', apply:()=>{ stats.con += 3; } });
+    pool.push({ id:'deep-focus', category:'power', rarity:'uncommon', title:'Deep Focus', glyph:'▲',
+      desc:'Spirit +3.', apply:()=>{ stats.spi += 3; } });
+
+    pool.push({ id:'adrenaline-junkie', category:'power', rarity:'uncommon', title:'Adrenaline Junkie', glyph:'⚡',
+      desc:'Dexterity +2, Strength +1.', apply:()=>{ stats.dex += 2; stats.str += 1; } });
+    pool.push({ id:'second-wind-stat', category:'power', rarity:'uncommon', title:'Second Wind', glyph:'⚡',
+      desc:'Constitution +2, Spirit +1.', apply:()=>{ stats.con += 2; stats.spi += 1; } });
+    pool.push({ id:'virtuoso', category:'power', rarity:'uncommon', title:'Virtuoso', glyph:'⚡',
+      desc:'Spirit +2, Dexterity +1.', apply:()=>{ stats.spi += 2; stats.dex += 1; } });
+
+    pool.push({ id:'jack-of-all-trades', category:'power', rarity:'rare', title:'Jack of All Trades', glyph:'✦',
+      desc:'+1 to every stat.', apply:()=>{ stats.str += 1; stats.dex += 1; stats.con += 1; stats.spi += 1; } });
+    pool.push({ id:'built-different', category:'power', rarity:'rare', title:'Built Different', glyph:'✦',
+      desc:'Strength +2, Constitution +2.', apply:()=>{ stats.str += 2; stats.con += 2; } });
+    pool.push({ id:'glass-cannon', category:'power', rarity:'rare', title:'Glass Cannon', glyph:'✦',
+      desc:'Strength +4, Constitution -1.', apply:()=>{ stats.str += 4; stats.con = Math.max(0, stats.con - 1); } });
+
+    pool.push({ id:'prodigy', category:'power', rarity:'legendary', title:'Prodigy', glyph:'★',
+      desc:'+2 to every stat.', apply:()=>{ stats.str += 2; stats.dex += 2; stats.con += 2; stats.spi += 2; } });
+
     if(fighter === 'fire' && !mods.overheat){
       pool.push({
         id: 'overheat', category: 'super',
@@ -6274,13 +6385,13 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
         });
       }
     }
-    if(lives < MAX_LIVES){
+    if(lives < maxLivesCap()){
       pool.push({
         id: 'extra-life', category: 'survival',
         title: 'Extra Life',
         glyph: '♥',
         desc: 'Restore a heart — or gain one bonus heart above the normal max if you\u2019re already full.',
-        apply: () => { lives = Math.min(MAX_LIVES, lives + 1); setHUD(); }
+        apply: () => { lives = Math.min(maxLivesCap(), lives + 1); setHUD(); }
       });
     }
     pool.push({
@@ -6872,7 +6983,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     if(!choice) return;
 
     auditionSnapshot = {
-      mods, dmgStacks, harmoniousStacks, bossHunterStacks, fasterChargeStacks, fighterSuperStacks,
+      mods, dmgStacks, harmoniousStacks, bossHunterStacks, fasterChargeStacks, fighterSuperStacks, stats,
       notes, previewNote,
       score, combo, groove, runMaxCombo,
       superMeter, superReady, activeSuperExpire, encoreAvailable, encoreExpire,
@@ -6885,6 +6996,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     dmgStacks = { ...dmgStacks };
     harmoniousStacks = { ...harmoniousStacks };
     fighterSuperStacks = { ...fighterSuperStacks };
+    stats = { ...stats };
     notes = notes.map(n => ({ ...n }));
     previewNote = null;
     choice.apply();
@@ -6948,6 +7060,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
       bossHunterStacks = snap.bossHunterStacks;
       fasterChargeStacks = snap.fasterChargeStacks;
       fighterSuperStacks = snap.fighterSuperStacks;
+      stats = snap.stats;
       notes = snap.notes;
       previewNote = snap.previewNote;
       score = snap.score; combo = snap.combo; groove = snap.groove; runMaxCombo = snap.runMaxCombo;
@@ -7333,7 +7446,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
           <div class="home-wave-line"></div>
           <h1 class="home-logo"><span>ROGUE</span> <span>WAVE</span></h1>
           <div class="home-tagline">ELEMENTAL RHYTHM COMBAT</div>
-          <div class="home-version">Prototype v3.1.1 · Joshua Sussman</div>
+          <div class="home-version">Prototype v3.2.0 · Joshua Sussman</div>
         </div>
 
         ${musicianBandStrip()}
@@ -7773,6 +7886,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     fasterChargeStacks = 0;
     fighterSuperStacks = {};
     echoShotCounts = {};
+    stats = { str:0, dex:0, con:0, spi:0 };
     sinceCategoryOffered = {};
     mods = {
       elementScoreMult:{}, elementBypassChance:{}, elementDamageMult:{}, pierceCount:0,
