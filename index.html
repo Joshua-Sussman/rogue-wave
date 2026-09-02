@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Rogue Wave">
 <meta name="mobile-web-app-capable" content="yes">
-<title>ROGUE WAVE — Prototype v3.4.0</title>
+<title>ROGUE WAVE — Prototype v3.4.1</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap');
 
@@ -6004,7 +6004,13 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
 
   function statSummaryLine(key){
     if(key === 'str') return `Damage +${Math.round(statPoints(stats.str) * STR_DAMAGE_PCT * 100)}%`;
-    if(key === 'dex') return `Projectile Speed +${Math.round(statPoints(stats.dex) * DEX_PROJECTILE_SPEED_PCT * 100)}% · Perfect Crit +${Math.round(statPoints(stats.dex) * DEX_PERFECT_CRIT_PCT * 100)}%`;
+    if(key === 'dex'){
+      // Show the TOTAL Perfect crit chance (base + Perfect bonus + DEX + mods), not just the
+      // DEX-derived slice — "+0%" at DEX 1 read as "no crit chance" when there's always a real
+      // baseline (2% on any hit, 10% on Perfect) that DEX only adds on top of.
+      const totalPerfectCrit = Math.round((BASE_CRIT_CHANCE + PERFECT_CRIT_BONUS + (mods.perfectCritBonus || 0) + dexPerfectCritBonus()) * 100);
+      return `Projectile Speed +${Math.round(statPoints(stats.dex) * DEX_PROJECTILE_SPEED_PCT * 100)}% · Perfect Crit Chance ${totalPerfectCrit}%`;
+    }
     if(key === 'spi') return `Super Charge +${Math.round(statPoints(stats.spi) * SPI_SUPER_CHARGE_PCT * 100)}%`;
     if(key === 'con'){
       const points = statPoints(stats.con);
@@ -7657,7 +7663,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
           <div class="home-wave-line"></div>
           <h1 class="home-logo"><span>ROGUE</span> <span>WAVE</span></h1>
           <div class="home-tagline">ELEMENTAL RHYTHM COMBAT</div>
-          <div class="home-version">Prototype v3.4.0 · Joshua Sussman</div>
+          <div class="home-version">Prototype v3.4.1 · Joshua Sussman</div>
         </div>
 
         ${musicianBandStrip()}
@@ -8108,6 +8114,11 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     fighterSuperStacks = {};
     echoShotCounts = {};
     stats = { ...FIGHTER_INFO[fighter].stats };
+    // Earth starts at Constitution 4 — already 3 points above the baseline of 1, crossing the
+    // first heart breakpoint before a single level is played. Starting lives need to reflect
+    // that immediately (matches grantConPoints' "cross a breakpoint, get the heart now" rule),
+    // not just raise the ceiling for a heart the player would otherwise never actually have.
+    lives = Math.min(maxLivesCap(), lives + conBonusHearts());
     sinceCategoryOffered = {};
     mods = {
       elementScoreMult:{}, elementBypassChance:{}, elementDamageMult:{}, pierceCount:0,
