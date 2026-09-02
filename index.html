@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Rogue Wave">
 <meta name="mobile-web-app-capable" content="yes">
-<title>ROGUE WAVE — Prototype v3.3.0</title>
+<title>ROGUE WAVE — Prototype v3.4.0</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap');
 
@@ -1917,6 +1917,22 @@
   .fighter-stat-name{ color:#c7ccd9; }
   .fighter-stat-pips{ color:var(--fighter-color); font-size:13px; letter-spacing:.12em; }
 
+  .levelup-stat-list{ max-width:340px; margin:0 auto; }
+  .levelup-stat-row{
+    display:flex; align-items:baseline; gap:10px;
+    padding:7px 10px; margin-top:4px; border-radius:6px;
+    background:rgba(255,255,255,0.03);
+  }
+  .levelup-stat-row.highlight{
+    background:rgba(255,217,74,0.1); box-shadow:inset 0 0 0 1px rgba(255,217,74,0.4);
+  }
+  .levelup-stat-name{ width:34px; flex:0 0 34px; font:800 11px 'Space Grotesk',sans-serif; letter-spacing:.08em; opacity:0.65; }
+  .levelup-stat-row.highlight .levelup-stat-name{ color:#ffd94a; opacity:1; }
+  .levelup-stat-num{ width:28px; flex:0 0 28px; font:800 14px 'Space Grotesk',sans-serif; text-align:center; }
+  .levelup-stat-row.highlight .levelup-stat-num{ color:#ffd94a; }
+  .levelup-stat-effect{ flex:1; font-size:11px; opacity:0.75; text-align:left; }
+  .levelup-stat-row.highlight .levelup-stat-effect{ opacity:0.95; }
+
   @media (max-width:760px), (pointer:coarse){
     .fighter-grid-compact{
       grid-template-columns:1fr 1fr;
@@ -2388,6 +2404,25 @@
   function maxLivesCap(){ return MAX_LIVES + conBonusHearts(); }
   function effectiveProjectileSpeed(){ return PROJECTILE_SPEED * dexProjectileSpeedMult(); }
 
+  // Every stat gain (starter picks, the automatic level-up roll, upgrade-pool entries)
+  // should route through here rather than mutating stats.x directly — Constitution needs
+  // a side effect (crossing a heart breakpoint grants a real heart immediately, not just a
+  // higher ceiling) that every other stat doesn't, and centralizing means new stat sources
+  // get that for free instead of needing to remember it.
+  function grantConPoints(amount){
+    const before = conBonusHearts();
+    stats.con = Math.max(0, (stats.con || 0) + amount);
+    const after = conBonusHearts();
+    // Refills toward the (now higher) cap if below it, and still grants a heart on top even
+    // if already at the old cap — "even if you were above cap it would give an extra still".
+    if(after > before) lives = Math.min(maxLivesCap(), lives + (after - before));
+  }
+
+  function grantStat(key, amount){
+    if(key === 'con'){ grantConPoints(amount); return; }
+    stats[key] = Math.max(0, (stats[key] || 0) + amount);
+  }
+
   // Floating damage numbers. Super is intentionally allowed to flood the screen with
   // several of these at once (see spawnDamageNumber) — no merging/aggregation — so keep
   // lifetimes short and the concurrency cap generous rather than trying to combine hits.
@@ -2629,6 +2664,16 @@
   let endlessUnlocked = false;
   let endlessRecords = { highestLevel:0, bestScore:0, bestCombo:0, bossesDefeated:0 };
   let bossesDefeatedThisRun = 0;
+  // Meta "lives" for the whole run, separate from in-level hearts: dying (hearts hit 0)
+  // offers a retry of the current level — same build/stats/score, hearts refilled — up to
+  // RUN_RETRIES_TOTAL times before the run actually ends. The player can also decline a
+  // retry and end the run early even with retries still banked.
+  const RUN_RETRIES_TOTAL = 3;
+  let runRetriesLeft = RUN_RETRIES_TOTAL;
+  // Once retries run out, the player can keep playing anyway — pure "for fun" continuation
+  // that intentionally does not unlock Endless or update any record, so no one accidentally
+  // banks a real unlock off a run they were only allowed to keep playing as a courtesy.
+  let freeFlowMode = false;
   let currentScreen = null;
   let codeBuffer = [];
   const SECRET_CODE = ['ArrowUp','ArrowDown','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight'];
@@ -5498,7 +5543,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
       {duration:160}
     );
     setHUD();
-    if(lives <= 0) endGame();
+    if(lives <= 0) handleDefeat();
   }
 
   function triggerLastReserve(){
@@ -5844,6 +5889,12 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
   }
 
 
+  // Total runCountdown timeline: 3 steps at 550ms apart ('3'->'2'->'1') + 'GO!' shown for a
+  // final 480ms = 2130ms. Beat 0 is timed to land right as 'GO!' appears, so the countdown
+  // isn't just a number ticking down — the playhead is already sweeping and the incoming
+  // notes are already visible, so the player can find the tempo before input matters.
+  const COUNTDOWN_LEAD_SECONDS = 1.65;
+
   function startLevel(){
     exitAuditionArena();
     if(starterChoicePending){
@@ -5860,7 +5911,26 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     running = false;
     clearInterval(schedulerTimer);
     overlay.classList.remove('hidden');
+
+    currentBPM = bpmForLevel(levelIndex);
+    beatDur = 60 / currentBPM;
+    lastLoopPos = 0;
+    lastBarIdx = -1;
+    measureStartTime = audioCtx.currentTime + COUNTDOWN_LEAD_SECONDS;
+    nextBeatTime = measureStartTime;
+    requestAnimationFrame(countdownPlayheadTick);
+
     runCountdown(beginLevelPlay);
+  }
+
+  // Drives just the playhead/note-glow sweep while the "3-2-1-GO" overlay is up — the real
+  // render() loop only starts once beginLevelPlay() sets mode to 'playing', so without this
+  // the beat track would sit frozen through the whole countdown. Self-terminating: stops the
+  // instant mode moves off 'countdown' rather than needing its own cancel handle.
+  function countdownPlayheadTick(){
+    if(mode !== 'countdown') return;
+    updatePlayheadAndNotes(audioCtx.currentTime);
+    requestAnimationFrame(countdownPlayheadTick);
   }
 
   function runCountdown(onDone){
@@ -5892,9 +5962,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     beatIndex = 0;
     spawnCounter = 0;
     plannedEnemySpawns.clear();
-    lastLoopPos = 0;
     punishmentUsedThisBar = false;
-    lastBarIdx = -1;
     bossSpawnedThisLevel = false;
     awaitingBossDefeat = false;
     damageTakenThisLevel = false;
@@ -5905,12 +5973,11 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     projectiles = [];
     powerCrates.forEach(c => c.el.remove());
     powerCrates = [];
-    currentBPM = bpmForLevel(levelIndex);
-    beatDur = 60 / currentBPM;
+    // currentBPM/beatDur/measureStartTime/nextBeatTime/lastLoopPos/lastBarIdx are already set
+    // by startLevel() before the countdown, and have been ticking via countdownPlayheadTick —
+    // re-setting them here would snap the playhead back to 0 right as gameplay starts.
     currentDensity = densityForLevel(levelIndex);
     timeLeftEl.textContent = levelSecondsForLevel(levelIndex);
-    measureStartTime = audioCtx.currentTime + 0.3;
-    nextBeatTime = measureStartTime;
     updatePlayerToken();
     setHUD();
     clearInterval(schedulerTimer);
@@ -5951,8 +6018,18 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
   function rollLevelUpStat(){
     const keys = ['str','dex','con','spi'];
     const key = keys[Math.floor(Math.random() * keys.length)];
-    stats[key] = (stats[key] || 0) + 1;
+    grantStat(key, 1);
     return key;
+  }
+
+  function levelUpStatRow(key, justLeveled){
+    const highlight = key === justLeveled;
+    return `
+      <div class="levelup-stat-row${highlight ? ' highlight' : ''}">
+        <span class="levelup-stat-name">${statLabel(key).slice(0,3).toUpperCase()}</span>
+        <span class="levelup-stat-num">${stats[key]}${highlight ? ' ↑' : ''}</span>
+        <span class="levelup-stat-effect">${statSummaryLine(key)}</span>
+      </div>`;
   }
 
   function showLevelUpScreen(clearedLevel, statKey, onContinue){
@@ -5960,10 +6037,14 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     overlay.classList.remove('hidden');
     overlay.innerHTML = `
       <h2>Level ${clearedLevel} Cleared</h2>
-      <p style="text-align:center;font-size:20px;font-weight:800;letter-spacing:0.04em;margin:14px 0 4px">${statLabel(statKey)} ↑</p>
-      <p style="text-align:center;opacity:0.85;margin-bottom:6px">${statSummaryLine(statKey)}</p>
-      <p style="text-align:center;opacity:0.55;font-size:12px;letter-spacing:0.06em;margin-bottom:20px">STR ${stats.str} · DEX ${stats.dex} · CON ${stats.con} · SPI ${stats.spi}</p>
-      <div class="mode-choices" style="max-width:220px;margin:0 auto">
+      <p style="text-align:center;font-size:20px;font-weight:800;letter-spacing:0.04em;margin:14px 0 14px">${statLabel(statKey)} ↑</p>
+      <div class="levelup-stat-list">
+        ${levelUpStatRow('str', statKey)}
+        ${levelUpStatRow('dex', statKey)}
+        ${levelUpStatRow('con', statKey)}
+        ${levelUpStatRow('spi', statKey)}
+      </div>
+      <div class="mode-choices" style="max-width:220px;margin:20px auto 0">
         <button class="primary" id="levelUpContinueBtn" style="width:100%">Continue</button>
       </div>`;
     document.getElementById('levelUpContinueBtn').addEventListener('click', onContinue);
@@ -5980,9 +6061,9 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     setHUD();
     flashStatHud(statKey);
     showLevelUpScreen(levelIndex, statKey, () => {
-      // Easy/Normal get generous rerolls to encourage experimenting with the build; Hard/
-      // Extreme/Endless keep one.
-      rerollsLeft = (difficulty === 'easy' || difficulty === 'normal') ? 2 : 1;
+      // Easy/Normal/Hard/Extreme all get 2 rerolls to encourage experimenting with the
+      // build; Endless keeps one.
+      rerollsLeft = difficulty === 'endless' ? 1 : 2;
       currentChoices = pickUpgrades(3);
       renderUpgradeOverlay();
     });
@@ -6247,39 +6328,39 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     // etc. Single-point commons let a player double down on one stat by choice, not just
     // by the level-up roll; the named +3/mixed picks are the more exciting mid-tier finds.
     pool.push({ id:'str-point', category:'power', title:'Strength +1', glyph:'●',
-      desc:'+5% damage.', apply:()=>{ stats.str += 1; } });
+      desc:'+5% damage.', apply:()=>{ grantStat('str', 1); } });
     pool.push({ id:'dex-point', category:'power', title:'Dexterity +1', glyph:'●',
-      desc:'+5% projectile speed, +2% Perfect crit chance.', apply:()=>{ stats.dex += 1; } });
+      desc:'+5% projectile speed, +1% Perfect crit chance.', apply:()=>{ grantStat('dex', 1); } });
     pool.push({ id:'con-point', category:'power', title:'Constitution +1', glyph:'●',
-      desc:`Toughness — every ${CON_HEARTS_PER_POINT} points grants +1 max heart.`, apply:()=>{ stats.con += 1; } });
+      desc:`Toughness — every ${CON_HEARTS_PER_POINT} points grants +1 max heart, gained immediately when you cross one.`, apply:()=>{ grantStat('con', 1); } });
     pool.push({ id:'spi-point', category:'power', title:'Spirit +1', glyph:'●',
-      desc:'+5% Super charge rate.', apply:()=>{ stats.spi += 1; } });
+      desc:'+5% Super charge rate.', apply:()=>{ grantStat('spi', 1); } });
 
     pool.push({ id:'gym-rat', category:'power', rarity:'uncommon', title:'Gym Rat', glyph:'▲',
-      desc:'Strength +3.', apply:()=>{ stats.str += 3; } });
+      desc:'Strength +3.', apply:()=>{ grantStat('str', 3); } });
     pool.push({ id:'quick-hands', category:'power', rarity:'uncommon', title:'Quick Hands', glyph:'▲',
-      desc:'Dexterity +3.', apply:()=>{ stats.dex += 3; } });
+      desc:'Dexterity +3.', apply:()=>{ grantStat('dex', 3); } });
     pool.push({ id:'iron-constitution', category:'power', rarity:'uncommon', title:'Iron Constitution', glyph:'▲',
-      desc:'Constitution +3.', apply:()=>{ stats.con += 3; } });
+      desc:'Constitution +3.', apply:()=>{ grantStat('con', 3); } });
     pool.push({ id:'deep-focus', category:'power', rarity:'uncommon', title:'Deep Focus', glyph:'▲',
-      desc:'Spirit +3.', apply:()=>{ stats.spi += 3; } });
+      desc:'Spirit +3.', apply:()=>{ grantStat('spi', 3); } });
 
     pool.push({ id:'adrenaline-junkie', category:'power', rarity:'uncommon', title:'Adrenaline Junkie', glyph:'⚡',
-      desc:'Dexterity +2, Strength +1.', apply:()=>{ stats.dex += 2; stats.str += 1; } });
+      desc:'Dexterity +2, Strength +1.', apply:()=>{ grantStat('dex', 2); grantStat('str', 1); } });
     pool.push({ id:'second-wind-stat', category:'power', rarity:'uncommon', title:'Second Wind', glyph:'⚡',
-      desc:'Constitution +2, Spirit +1.', apply:()=>{ stats.con += 2; stats.spi += 1; } });
+      desc:'Constitution +2, Spirit +1.', apply:()=>{ grantStat('con', 2); grantStat('spi', 1); } });
     pool.push({ id:'virtuoso', category:'power', rarity:'uncommon', title:'Virtuoso', glyph:'⚡',
-      desc:'Spirit +2, Dexterity +1.', apply:()=>{ stats.spi += 2; stats.dex += 1; } });
+      desc:'Spirit +2, Dexterity +1.', apply:()=>{ grantStat('spi', 2); grantStat('dex', 1); } });
 
     pool.push({ id:'jack-of-all-trades', category:'power', rarity:'rare', title:'Jack of All Trades', glyph:'✦',
-      desc:'+1 to every stat.', apply:()=>{ stats.str += 1; stats.dex += 1; stats.con += 1; stats.spi += 1; } });
+      desc:'+1 to every stat.', apply:()=>{ grantStat('str', 1); grantStat('dex', 1); grantStat('con', 1); grantStat('spi', 1); } });
     pool.push({ id:'built-different', category:'power', rarity:'rare', title:'Built Different', glyph:'✦',
-      desc:'Strength +2, Constitution +2.', apply:()=>{ stats.str += 2; stats.con += 2; } });
+      desc:'Strength +2, Constitution +2.', apply:()=>{ grantStat('str', 2); grantStat('con', 2); } });
     pool.push({ id:'glass-cannon', category:'power', rarity:'rare', title:'Glass Cannon', glyph:'✦',
-      desc:'Strength +4, Constitution -1.', apply:()=>{ stats.str += 4; stats.con = Math.max(0, stats.con - 1); } });
+      desc:'Strength +4, Constitution -1.', apply:()=>{ grantStat('str', 4); grantStat('con', -1); } });
 
     pool.push({ id:'prodigy', category:'power', rarity:'legendary', title:'Prodigy', glyph:'★',
-      desc:'+2 to every stat.', apply:()=>{ stats.str += 2; stats.dex += 2; stats.con += 2; stats.spi += 2; } });
+      desc:'+2 to every stat.', apply:()=>{ grantStat('str', 2); grantStat('dex', 2); grantStat('con', 2); grantStat('spi', 2); } });
 
     if(fighter === 'fire' && !mods.overheat){
       pool.push({
@@ -7043,7 +7124,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     auditionSnapshot = {
       mods, dmgStacks, harmoniousStacks, bossHunterStacks, fasterChargeStacks, fighterSuperStacks, stats,
       notes, previewNote,
-      score, combo, groove, runMaxCombo,
+      score, combo, groove, runMaxCombo, lives,
       superMeter, superReady, activeSuperExpire, encoreAvailable, encoreExpire,
       currentLaneIdx, soloHeld
     };
@@ -7121,7 +7202,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
       stats = snap.stats;
       notes = snap.notes;
       previewNote = snap.previewNote;
-      score = snap.score; combo = snap.combo; groove = snap.groove; runMaxCombo = snap.runMaxCombo;
+      score = snap.score; combo = snap.combo; groove = snap.groove; runMaxCombo = snap.runMaxCombo; lives = snap.lives;
       superMeter = snap.superMeter; superReady = snap.superReady;
       activeSuperExpire = snap.activeSuperExpire;
       encoreAvailable = snap.encoreAvailable; encoreExpire = snap.encoreExpire;
@@ -7168,6 +7249,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     exitAuditionArena();
     previewNote = null;
     choice.apply();
+    setHUD();
     if(choice.category === 'super') supersTakenCount += 1;
     acquired.push(choice.title);
     renderBuildChips();
@@ -7195,21 +7277,83 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     startLevel();
   }
 
+  // ---------- defeat / run retries / free flow ----------
+  // Hearts hitting 0 no longer ends the run outright. It's a "meta life" system, separate
+  // from in-level hearts: up to RUN_RETRIES_TOTAL times, dying offers a retry of the current
+  // level with the build/stats/score you already had, hearts refilled. The player can also
+  // choose to give up early even with retries banked. Once retries run out, one more option
+  // appears — Free Flow — which lets the run continue indefinitely for fun, explicitly at
+  // the cost of not counting toward Endless unlock or any Endless record (see endGame/
+  // showVictory below, both gated on !freeFlowMode).
+  const FREE_FLOW_DISCLAIMER = 'Free Flow — this run won’t unlock Endless or count toward any record.';
+
+  function pauseForDefeat(){
+    mode = 'defeat';
+    running = false;
+    clearInterval(schedulerTimer);
+    hideGrooveSoloUI();
+    overlay.classList.remove('hidden');
+  }
+
+  function retryCurrentLevel(){
+    lives = (difficulty === 'easy' ? 4 : START_LIVES);
+    setHUD();
+    startLevel();
+  }
+
+  function handleDefeat(){
+    pauseForDefeat();
+
+    if(runRetriesLeft > 0 || freeFlowMode){
+      const status = freeFlowMode
+        ? FREE_FLOW_DISCLAIMER
+        : `${runRetriesLeft} of ${RUN_RETRIES_TOTAL} ${runRetriesLeft === 1 ? 'retry' : 'retries'} left this run.`;
+      overlay.innerHTML = `
+        <h2>Defeated</h2>
+        <p style="text-align:center">Level ${levelIndex} · ${status}</p>
+        <div class="mode-choices" style="max-width:240px;margin:0 auto">
+          <button class="primary" id="defeatRetryBtn" style="width:100%">Retry Level ${levelIndex}</button>
+          <button class="skip-btn" id="defeatGiveUpBtn">Give Up</button>
+        </div>`;
+      document.getElementById('defeatRetryBtn').addEventListener('click', () => {
+        if(!freeFlowMode) runRetriesLeft -= 1;
+        retryCurrentLevel();
+      });
+      document.getElementById('defeatGiveUpBtn').addEventListener('click', () => endGame());
+    } else {
+      overlay.innerHTML = `
+        <h2>Out of Retries</h2>
+        <p style="text-align:center">Level ${levelIndex} · you can keep playing in Free Flow.<br><span style="color:var(--dim);font-size:11px">${FREE_FLOW_DISCLAIMER}</span></p>
+        <div class="mode-choices" style="max-width:240px;margin:0 auto">
+          <button class="primary" id="defeatFreeFlowBtn" style="width:100%">Continue — Free Flow</button>
+          <button class="skip-btn" id="defeatMainMenuBtn">Main Menu</button>
+        </div>`;
+      document.getElementById('defeatFreeFlowBtn').addEventListener('click', () => {
+        freeFlowMode = true;
+        retryCurrentLevel();
+      });
+      document.getElementById('defeatMainMenuBtn').addEventListener('click', () => endGame());
+    }
+  }
+
   function endGame(){
     if(mode === 'gameover') return;
     mode = 'gameover';
     running = false;
     clearInterval(schedulerTimer);
     overlay.classList.remove('hidden');
+    const freeFlowNote = freeFlowMode ? `<br><span style="color:var(--dim);font-size:11px">${FREE_FLOW_DISCLAIMER}</span>` : '';
     if(difficulty === 'endless'){
-      endlessRecords.highestLevel = Math.max(endlessRecords.highestLevel, levelIndex);
-      endlessRecords.bestScore = Math.max(endlessRecords.bestScore, Math.round(score));
-      endlessRecords.bestCombo = Math.max(endlessRecords.bestCombo, runMaxCombo);
-      endlessRecords.bossesDefeated += bossesDefeatedThisRun;
-      saveEndlessData();
-      overlay.innerHTML = `<h2>Run over</h2><p style="text-align:center">Reached level ${levelIndex} · score ${Math.round(score)} · ${bossesDefeatedThisRun} boss${bossesDefeatedThisRun===1?'':'es'} defeated<br><span style="color:var(--dim);font-size:11px">Best: Level ${endlessRecords.highestLevel} · Score ${endlessRecords.bestScore} · Combo ${endlessRecords.bestCombo}</span></p><button class="primary" id="retryBtn">Main Menu</button>`;
+      if(!freeFlowMode){
+        endlessRecords.highestLevel = Math.max(endlessRecords.highestLevel, levelIndex);
+        endlessRecords.bestScore = Math.max(endlessRecords.bestScore, Math.round(score));
+        endlessRecords.bestCombo = Math.max(endlessRecords.bestCombo, runMaxCombo);
+        endlessRecords.bossesDefeated += bossesDefeatedThisRun;
+        saveEndlessData();
+      }
+      overlay.innerHTML = `<h2>Run over</h2><p style="text-align:center">Reached level ${levelIndex} · score ${Math.round(score)} · ${bossesDefeatedThisRun} boss${bossesDefeatedThisRun===1?'':'es'} defeated<br><span style="color:var(--dim);font-size:11px">Best: Level ${endlessRecords.highestLevel} · Score ${endlessRecords.bestScore} · Combo ${endlessRecords.bestCombo}</span>${freeFlowNote}</p><button class="primary" id="retryBtn">Main Menu</button>`;
     } else {
-      overlay.innerHTML = `<h2>Run over</h2><p style="text-align:center">Reached level ${levelIndex} of ${TOTAL_LEVELS} · score ${Math.round(score)}</p><button class="primary" id="retryBtn">Main Menu</button>`;
+      overlay.innerHTML = `<h2>Run over</h2><p style="text-align:center">Reached level ${levelIndex} of ${TOTAL_LEVELS} · score ${Math.round(score)}${freeFlowNote}</p><button class="primary" id="retryBtn">Main Menu</button>`;
     }
     document.getElementById('retryBtn').addEventListener('click', () => showMainMenu());
     enemies.forEach(e => e.el.remove());
@@ -7280,12 +7424,13 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     running = false;
     clearInterval(schedulerTimer);
     overlay.classList.remove('hidden');
-    if(!endlessUnlocked){ endlessUnlocked = true; saveEndlessData(); }
+    if(!endlessUnlocked && !freeFlowMode){ endlessUnlocked = true; saveEndlessData(); }
 
     playVictoryCelebration();
     playVictoryFireworks();
 
-    overlay.innerHTML = `<h2>Run complete 🎸</h2><p style="text-align:center">All ${TOTAL_LEVELS} levels cleared · final score ${Math.round(score)}<br><span style="color:var(--gold);font-size:11px">★ RUN COMPLETE ★</span></p><button class="primary" id="retryBtn">Main Menu</button>`;
+    const freeFlowNote = freeFlowMode ? `<br><span style="color:var(--dim);font-size:11px">${FREE_FLOW_DISCLAIMER}</span>` : '';
+    overlay.innerHTML = `<h2>Run complete 🎸</h2><p style="text-align:center">All ${TOTAL_LEVELS} levels cleared · final score ${Math.round(score)}<br><span style="color:var(--gold);font-size:11px">★ RUN COMPLETE ★</span>${freeFlowNote}</p><button class="primary" id="retryBtn">Main Menu</button>`;
     document.getElementById('retryBtn').addEventListener('click', () => showMainMenu());
   }
 
@@ -7512,7 +7657,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
           <div class="home-wave-line"></div>
           <h1 class="home-logo"><span>ROGUE</span> <span>WAVE</span></h1>
           <div class="home-tagline">ELEMENTAL RHYTHM COMBAT</div>
-          <div class="home-version">Prototype v3.3.0 · Joshua Sussman</div>
+          <div class="home-version">Prototype v3.4.0 · Joshua Sussman</div>
         </div>
 
         ${musicianBandStrip()}
@@ -7706,11 +7851,11 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
         </button>
         <button class="mode-btn hard" id="hardBtn2">
           <div class="mb-title">Hard</div>
-          <div class="mb-desc">Denser enemy waves from the start, harder miss punishment, and 1 reroll per upgrade screen.</div>
+          <div class="mb-desc">Denser enemy waves from the start, harder miss punishment, and 2 rerolls per upgrade screen.</div>
         </button>
         <button class="mode-btn extreme" id="extremeBtn2">
           <div class="mb-title">Extreme</div>
-          <div class="mb-desc">Crowded from the opening beats. Frequent multi-lane threats, hard miss rules, one reroll, no Skip.</div>
+          <div class="mb-desc">Crowded from the opening beats. Frequent multi-lane threats, hard miss rules, two rerolls, no Skip.</div>
         </button>
         ${endlessBtn}
       </div>
@@ -7949,6 +8094,8 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     activePowerups = { multishotUntil:0, piercingUntil:0 };
     fireOverheatExpire = 0; fireLaserExpire = 0; airJetstreamExpire = 0; runMaxCombo = 0;
     bossesDefeatedThisRun = 0;
+    runRetriesLeft = RUN_RETRIES_TOTAL;
+    freeFlowMode = false;
     score = 0; combo = 0; groove = 0; lives = (difficulty === 'easy' ? 4 : START_LIVES); levelIndex = 1;
     currentLaneIdx = 1; // start every run in Lane 2
     totalBars = 1;
