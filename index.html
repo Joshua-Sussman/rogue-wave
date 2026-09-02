@@ -2252,7 +2252,7 @@
 
   // ---------- readability / combat-feedback tuning (v3.1) ----------
   // Starting tempo per mode. Keep these toward the low end of each mode's range so early
-  // levels stay readable; the run still ramps up via bpmForLevel()/BPM_RAMP_* below.
+  // levels stay readable; the run still ramps up via bpmForLevel()/BPM_LEVEL_OFFSET below.
   const BPM_STARTING = { easy: 56, normal: 68, hard: 80, extreme: 92, endless: 68 };
   // Tempo-wheel range offered per mode — shifted down together with the defaults above,
   // rather than only moving the default cursor, so Easy/Normal genuinely offer slower options.
@@ -2263,11 +2263,14 @@
     extreme: { min: 64, max: 220 },
     endless: { min: 48, max: 220 }
   };
-  // Per-level BPM ramp (see bpmForLevel): +BPM_RAMP_EARLY_PER_LEVEL each level through
-  // level BPM_RAMP_EARLY_LEVELS, then +BPM_RAMP_LATE_PER_LEVEL per level after that.
-  const BPM_RAMP_EARLY_LEVELS = 10;
-  const BPM_RAMP_EARLY_PER_LEVEL = 2;
-  const BPM_RAMP_LATE_PER_LEVEL = 1.5;
+  // Flattened per the Level 5-10 pacing pass: the whole 10-level run only climbs ~+5 BPM
+  // total (was +24 by level 10 under the old +2/level ramp — Level 7 hit 80 BPM off a 68
+  // start, screenshot-verified as far too fast). Late-run difficulty now comes from denser
+  // enemy problems and build power (see MAX_ACTIVE_ENEMIES_TABLE/DENSITY_TABLE), not tempo.
+  // Index by level-1; same absolute offsets apply on top of every difficulty's own starting
+  // BPM, so Hard stays proportionally similar rather than accelerating harder.
+  const BPM_LEVEL_OFFSET = [0, 0, 1, 1, 2, 2, 3, 4, 4, 5];
+  const BPM_PER_LEVEL_PAST_RUN = 0.5; // Endless keeps climbing gently once past the 10-level table
 
   // 1.0 = old baseline travel speed for standard (non-boss) enemies. Lower = slower/more
   // readable. This is the single knob for "standard enemies are slower" — archetype/element
@@ -2348,79 +2351,61 @@
     { black:0.25, elemental:0.12, double:0.20 }, // L9
     { black:0.25, elemental:0.12, double:0.24 }, // L10
   ];
-  const DENSITY_TABLE = [
-    { spawnEvery:6, multi:0.00 },
-    { spawnEvery:6, multi:0.00 },
-    { spawnEvery:4, multi:0.15 },
-    { spawnEvery:4, multi:0.25 },
-    { spawnEvery:3, multi:0.30 },
-    { spawnEvery:3, multi:0.40 },
-    { spawnEvery:3, multi:0.55 },
-    { spawnEvery:2, multi:0.55 },
-    { spawnEvery:2, multi:0.70 },
-    { spawnEvery:2, multi:0.60 },
-  ];
+  // Explicit per-level spawn cadence/density, replacing the old shared base table + per-
+  // difficulty transform that kept shrinking spawnEvery every single level. That produced
+  // continuous, ever-denser spawning by Level 5-7 — screenshot-verified as overwhelming
+  // (enemies "arriving too continuously", no room to Solo deliberately). Flattened so growth
+  // after Level 4 is much gentler; late-run difficulty should come from MAX_ACTIVE_ENEMIES_TABLE,
+  // enemy archetypes/shields and player build power, not from spawn rate alone.
+  const DENSITY_BY_LEVEL = {
+    easy: [
+      { spawnEvery:9, multi:0.00 }, { spawnEvery:9, multi:0.00 },
+      { spawnEvery:7, multi:0.05 }, { spawnEvery:7, multi:0.08 },
+      { spawnEvery:6, multi:0.10 }, { spawnEvery:6, multi:0.12 },
+      { spawnEvery:5, multi:0.14 }, { spawnEvery:5, multi:0.16 },
+      { spawnEvery:5, multi:0.18 }, { spawnEvery:4, multi:0.20 },
+    ],
+    normal: [
+      { spawnEvery:8, multi:0.10 }, { spawnEvery:8, multi:0.10 },
+      { spawnEvery:6, multi:0.14 }, { spawnEvery:6, multi:0.16 },
+      { spawnEvery:5, multi:0.18 }, { spawnEvery:5, multi:0.20 },
+      { spawnEvery:4, multi:0.22 }, { spawnEvery:4, multi:0.25 },
+      { spawnEvery:4, multi:0.28 }, { spawnEvery:3, multi:0.30 },
+    ],
+    hard: [
+      { spawnEvery:5, multi:0.30 }, { spawnEvery:5, multi:0.32 },
+      { spawnEvery:4, multi:0.35 }, { spawnEvery:4, multi:0.38 },
+      { spawnEvery:4, multi:0.40 }, { spawnEvery:3, multi:0.42 },
+      { spawnEvery:3, multi:0.45 }, { spawnEvery:3, multi:0.48 },
+      { spawnEvery:2, multi:0.50 }, { spawnEvery:2, multi:0.52 },
+    ],
+    extreme: [
+      { spawnEvery:2, multi:0.58 }, { spawnEvery:2, multi:0.62 },
+      { spawnEvery:2, multi:0.66 }, { spawnEvery:2, multi:0.70 },
+      { spawnEvery:2, multi:0.74 }, { spawnEvery:2, multi:0.78 },
+      { spawnEvery:1, multi:0.80 }, { spawnEvery:1, multi:0.82 },
+      { spawnEvery:1, multi:0.84 }, { spawnEvery:1, multi:0.86 },
+    ],
+  };
 
   function densityForLevel(idx){
-    let base;
-    if(idx <= DENSITY_TABLE.length){
-      base = { ...DENSITY_TABLE[idx - 1] };
-    } else {
-      const over = idx - DENSITY_TABLE.length;
-      base = {
-        spawnEvery: Math.max(1, 2 - Math.floor(over/10)),
-        multi: Math.min(0.96, 0.64 + over*0.015)
-      };
-    }
+    // Endless has no dedicated table — keep Normal-ish density, easing gently past Level 10.
+    const table = DENSITY_BY_LEVEL[difficulty] || DENSITY_BY_LEVEL.normal;
+    if(idx <= table.length) return { ...table[idx - 1] };
 
-    // v29: slower individual enemies, but a busier board on every difficulty.
-    if(difficulty === 'easy'){
-      return {
-        spawnEvery: Math.max(3, base.spawnEvery + 1),
-        multi: Math.max(0.05, base.multi - 0.16)
-      };
-    }
-
-    if(difficulty === 'normal'){
-      return {
-        // idx<=2 spawnEvery was 5 pre-ENEMY_SPEED_MULTIPLIER slowdown, back when enemies
-        // crossed the board ~1.7x faster. Left at 5 after that slowdown, a level-1/2 board
-        // could carry 4-5 concurrent enemies at once (worst on mobile's narrower lanes) —
-        // widened to keep the same on-screen overlap now that each enemy lingers longer.
-        spawnEvery: idx <= 2 ? 8 : Math.max(2, base.spawnEvery - 1),
-        multi: Math.min(0.86, Math.max(0.12, base.multi + 0.10))
-      };
-    }
-
-    if(difficulty === 'hard'){
-      return {
-        spawnEvery: Math.max(2, base.spawnEvery - 1),
-        multi: Math.min(0.94, Math.max(0.30, base.multi + 0.28))
-      };
-    }
-
-    if(difficulty === 'extreme'){
-      if(idx === 1) return { spawnEvery:2, multi:0.58 };
-      if(idx === 2) return { spawnEvery:2, multi:0.68 };
-      if(idx === 3) return { spawnEvery:2, multi:0.76 };
-      if(idx === 4) return { spawnEvery:2, multi:0.82 };
-      return {
-        spawnEvery: Math.max(1, base.spawnEvery - 1),
-        multi: Math.min(0.97, Math.max(0.72, base.multi + 0.34))
-      };
-    }
-
-    // Endless keeps Normal-ish opening density, then its existing level scaling takes over.
+    const over = idx - table.length;
+    const last = table[table.length - 1];
     return {
-      spawnEvery: Math.max(2, base.spawnEvery - 1),
-      multi: Math.min(0.92, base.multi + 0.14)
+      spawnEvery: Math.max(2, last.spawnEvery - Math.floor(over / 15)),
+      multi: Math.min(0.9, last.multi + over * 0.01)
     };
   }
 
   function bpmForLevel(idx){
-    if(idx <= BPM_RAMP_EARLY_LEVELS) return Math.min(MAX_RUN_BPM, startingBPM + (idx - 1) * BPM_RAMP_EARLY_PER_LEVEL);
-    const level10BPM = startingBPM + (BPM_RAMP_EARLY_LEVELS - 1) * BPM_RAMP_EARLY_PER_LEVEL;
-    return Math.min(MAX_RUN_BPM, level10BPM + (idx - BPM_RAMP_EARLY_LEVELS) * BPM_RAMP_LATE_PER_LEVEL);
+    if(idx <= BPM_LEVEL_OFFSET.length) return Math.min(MAX_RUN_BPM, startingBPM + BPM_LEVEL_OFFSET[idx - 1]);
+    const pastRun = idx - BPM_LEVEL_OFFSET.length;
+    const runEndOffset = BPM_LEVEL_OFFSET[BPM_LEVEL_OFFSET.length - 1];
+    return Math.min(MAX_RUN_BPM, startingBPM + runEndOffset + pastRun * BPM_PER_LEVEL_PAST_RUN);
   }
 
   const stageEl = document.getElementById('stage');
@@ -2511,7 +2496,7 @@
   let projectiles = [];
   let score = 0, combo = 0, groove = 0, lives = START_LIVES;
   let levelIndex = 1;
-  let currentBPM = BPM_TABLE[0], beatDur = 60 / currentBPM, currentDensity = DENSITY_TABLE[0];
+  let currentBPM = BPM_TABLE[0], beatDur = 60 / currentBPM, currentDensity = DENSITY_BY_LEVEL.normal[0];
   let stageClearing = false;
   let spawnCounter = 0;
   let currentLaneIdx = 1; // start in Lane 2
@@ -3433,11 +3418,16 @@
   // choose between, not a wall to react to. Ramps up gradually across the run rather
   // than spending the whole difficulty budget in Level 1; bosses aren't counted here
   // (see bossSpawnedThisLevel) since they're already paced on their own.
+  // Flattened further per the Level 5-10 pacing pass: growth from Level 4 onward was still
+  // too steep (Level 7 Normal held 6 concurrent, screenshot-verified as too dense once
+  // combined with continuous spawning). Baseline now stays much closer to Level 1 for most
+  // of the run — see activeCapPulseBonus() below for how late levels still get occasional
+  // "oh ****" swarm moments without permanently saturating the board.
   const MAX_ACTIVE_ENEMIES_TABLE = {
-    easy:    [2,2,3,3,4,4,5,5,6,6],
-    normal:  [3,3,4,4,5,5,6,6,7,7],
-    hard:    [5,5,6,6,7,7,8,8,9,9],
-    extreme: [6,7,8,8,9,9,10,10,11,11],
+    easy:    [2,2,2,3,3,3,4,4,4,5],
+    normal:  [3,3,3,4,4,4,5,5,5,6],
+    hard:    [4,4,5,5,6,6,7,7,8,8],
+    extreme: [5,6,7,7,8,8,9,9,10,10],
   };
 
   function maxActiveEnemiesForLevel(level){
@@ -3450,13 +3440,30 @@
     return Math.min(14, 6 + Math.floor(level / 2));
   }
 
+  // Pressure should pulse rather than permanently saturate the board: normal spacing, then
+  // a brief deliberate swarm the player has to prioritize/knockback/Super through, then a
+  // return to calm. Off entirely through Level 4 so the "Establish"/"Build" arc stays spacious
+  // (the reported Level 1 fix is untouched); grows a little more frequent/larger from Level 8.
+  function activeCapPulseBonus(level, beatIdx){
+    if(level < 5) return 0;
+    const cycleBeats = level < 8 ? 28 : 22;
+    const swarmBeats = level < 8 ? 6 : 8;
+    const bonus = level < 8 ? 2 : 3;
+    const phase = ((beatIdx % cycleBeats) + cycleBeats) % cycleBeats;
+    return phase < swarmBeats ? bonus : 0;
+  }
+
+  function activeEnemyCapForBeat(level, beatIdx){
+    return maxActiveEnemiesForLevel(level) + activeCapPulseBonus(level, beatIdx);
+  }
+
   function activeRegularEnemyCount(){
     return enemies.reduce((n, e) => n + (e.alive && !e.isBoss ? 1 : 0), 0);
   }
 
-  function trimPlanToActiveCap(plan){
+  function trimPlanToActiveCap(plan, beatIdx){
     if(!plan?.entries?.length) return plan;
-    const room = maxActiveEnemiesForLevel(levelIndex) - activeRegularEnemyCount();
+    const room = activeEnemyCapForBeat(levelIndex, beatIdx) - activeRegularEnemyCount();
     if(room <= 0) plan.entries = [];
     else if(plan.entries.length > room) plan.entries = plan.entries.slice(0, room);
     return plan;
@@ -3499,7 +3506,7 @@
       }
     }
 
-    const plan = trimPlanToActiveCap(trimPlanToThreatBudget(maybeFillUnderBudget({ entries }, idx), idx));
+    const plan = trimPlanToActiveCap(trimPlanToThreatBudget(maybeFillUnderBudget({ entries }, idx), idx), idx);
     plannedEnemySpawns.set(idx, plan);
     return plan;
   }
