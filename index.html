@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Rogue Wave">
 <meta name="mobile-web-app-capable" content="yes">
-<title>ROGUE WAVE — Prototype v3.2.0</title>
+<title>ROGUE WAVE — Prototype v3.3.0</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap');
 
@@ -64,6 +64,13 @@
   .stat-block{ text-align:center; }
   .stat-label{ font-size:9px; letter-spacing:0.08em; color:var(--dim); text-transform:uppercase; }
   .stat-value{ font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:17px; color:var(--text); line-height:1.15; }
+  .stats-hud{ width:100%; text-align:center; }
+  .stats-hud-title{ font-size:9px; letter-spacing:0.08em; color:var(--dim); text-transform:uppercase; margin-bottom:3px; }
+  .stats-hud-grid{ display:grid; grid-template-columns:1fr 1fr; gap:2px 6px; }
+  .stats-hud-cell{ display:flex; align-items:baseline; justify-content:center; gap:4px; }
+  .stats-hud-label{ font-size:9px; letter-spacing:0.04em; color:var(--dim); }
+  .stats-hud-value{ font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:12px; color:var(--text); transition:color 250ms ease, text-shadow 250ms ease; }
+  .stats-hud-value.flash{ color:#ffd94a; text-shadow:0 0 8px rgba(255,217,74,0.8); }
   .groove-wrap{ width:76px; height:6px; background:var(--bg-panel); border:1px solid var(--line); border-radius:5px; overflow:hidden; }
   .groove-fill{ height:100%; width:0%; background:linear-gradient(90deg,var(--water),var(--fire),var(--earth),var(--air)); transition:width 120ms ease-out; }
   .lives{ letter-spacing:1px; font-size:13px; text-align:center; }
@@ -209,12 +216,12 @@
     100%{ opacity:0; transform:translate(-50%, calc(-100% - var(--dmg-rise,30px))) scale(0.95); }
   }
   .dmg-number.crit{
-    font-size:19px; color:#ffd94a; animation-name:dmgNumberFloatCrit;
-    text-shadow:0 1px 3px rgba(0,0,0,0.8), 0 0 8px rgba(255,180,40,0.55);
+    font-size:21px; color:#ff3b3b; animation-name:dmgNumberFloatCrit;
+    text-shadow:0 1px 3px rgba(0,0,0,0.85), 0 0 10px rgba(255,40,40,0.75);
   }
   @keyframes dmgNumberFloatCrit{
     0%{ opacity:0; transform:translate(-50%,-100%) scale(0.6); }
-    14%{ opacity:1; transform:translate(-50%, calc(-100% - var(--dmg-rise,30px) * 0.3)) scale(1.4); }
+    14%{ opacity:1; transform:translate(-50%, calc(-100% - var(--dmg-rise,30px) * 0.3)) scale(1.55); }
     32%{ transform:translate(-50%, calc(-100% - var(--dmg-rise,30px) * 0.4)) scale(1.05); }
     75%{ opacity:1; }
     100%{ opacity:0; transform:translate(-50%, calc(-100% - var(--dmg-rise,30px))) scale(1); }
@@ -527,6 +534,9 @@
     .side-right .powerup-status{font-size:6.5px;}
     .stat-label{font-size:7px;}
     .stat-value{font-size:13px;}
+    .stats-hud-title{font-size:6.5px;}
+    .stats-hud-label{font-size:7px;}
+    .stats-hud-value{font-size:10px;}
     .mode-tag{font-size:6.5px;padding:2px 4px;}
     .lives{font-size:10px;}
     .groove-wrap{width:50px;}
@@ -1899,6 +1909,13 @@
   .fighter-detail-confirm{
     min-width:170px;
   }
+  .fighter-stat-row{
+    display:flex; align-items:center; justify-content:space-between;
+    margin-top:6px; font:800 11px 'Space Grotesk',sans-serif; letter-spacing:.08em;
+  }
+  .fighter-stat-row:first-of-type{ margin-top:8px; }
+  .fighter-stat-name{ color:#c7ccd9; }
+  .fighter-stat-pips{ color:var(--fighter-color); font-size:13px; letter-spacing:.12em; }
 
   @media (max-width:760px), (pointer:coarse){
     .fighter-grid-compact{
@@ -2171,6 +2188,15 @@
       <div class="stat-block"><div class="stat-label">Score</div><div class="stat-value" id="score">0</div></div>
       <div class="stat-block"><div class="stat-label">Combo</div><div class="stat-value" id="combo">0</div></div>
       <div class="lives" id="lives">♥ ♥ ♥</div>
+      <div class="stats-hud" id="statsHud">
+        <div class="stats-hud-title">Stats</div>
+        <div class="stats-hud-grid">
+          <div class="stats-hud-cell"><span class="stats-hud-label">STR</span><span class="stats-hud-value" id="statStrVal">0</span></div>
+          <div class="stats-hud-cell"><span class="stats-hud-label">DEX</span><span class="stats-hud-value" id="statDexVal">0</span></div>
+          <div class="stats-hud-cell"><span class="stats-hud-label">CON</span><span class="stats-hud-value" id="statConVal">0</span></div>
+          <div class="stats-hud-cell"><span class="stats-hud-label">SPI</span><span class="stats-hud-value" id="statSpiVal">0</span></div>
+        </div>
+      </div>
       <div class="groove-wrap"><div class="groove-fill" id="groove"></div></div>
       <div class="powerup-status" id="powerupStatus"></div>
       <div class="super-emblem" id="superEmblem">
@@ -2323,7 +2349,7 @@
   // of whatever the chosen fighter's own elemental effect does, lands one light character-
   // element tick on every enemy on screen and shoves back anyone already past the halfway
   // point of their approach. A shared floor under every build, not a replacement for it.
-  const SUPER_TRIGGER_DAMAGE_MULT = 0.35; // fraction of a normal Super tick's damage
+  const SUPER_TRIGGER_DAMAGE_MULT = 0.22; // fraction of a normal Super tick's damage — trimmed down from 0.35, the base burst (before any Shockwave stacks) was hitting a little too hard
   const SUPER_TRIGGER_KNOCKBACK = 0.16;   // fraction of travel progress shoved back
   const SUPER_TRIGGER_PROGRESS_THRESHOLD = 0.5; // "50% or closer" to the player
 
@@ -2344,17 +2370,21 @@
   // RPG stats — derived combat effects. Stat gains are purely additive (stats.str += 3,
   // never a direct damage-formula edit); every derived value below reads the current total,
   // so any future way of granting a stat point automatically feeds all of it.
-  const STR_DAMAGE_PCT = 0.05;            // +5% damage per Strength
-  const DEX_PROJECTILE_SPEED_PCT = 0.05;  // +5% projectile speed per Dexterity
-  const DEX_PERFECT_CRIT_PCT = 0.02;      // +2% Perfect crit chance per Dexterity
-  const SPI_SUPER_CHARGE_PCT = 0.05;      // +5% Super charge rate per Spirit
-  const CON_HEARTS_PER_POINT = 3;         // every 3 Constitution = +1 max heart
+  // 1 is the neutral baseline (every fighter starts with at least 1 in everything, see
+  // FIGHTER_INFO) — bonuses scale off points ABOVE 1, floored at 0, so a stat can never
+  // swing a formula negative even after a tradeoff like Glass Cannon's Constitution -1.
+  const STR_DAMAGE_PCT = 0.05;            // +5% damage per Strength above 1
+  const DEX_PROJECTILE_SPEED_PCT = 0.05;  // +5% projectile speed per Dexterity above 1
+  const DEX_PERFECT_CRIT_PCT = 0.01;      // +1% Perfect crit chance per Dexterity above 1
+  const SPI_SUPER_CHARGE_PCT = 0.05;      // +5% Super charge rate per Spirit above 1
+  const CON_HEARTS_PER_POINT = 3;         // every 3 Constitution above 1 = +1 max heart
 
-  function strDamageMult(){ return 1 + (stats.str || 0) * STR_DAMAGE_PCT; }
-  function dexProjectileSpeedMult(){ return 1 + (stats.dex || 0) * DEX_PROJECTILE_SPEED_PCT; }
-  function dexPerfectCritBonus(){ return (stats.dex || 0) * DEX_PERFECT_CRIT_PCT; }
-  function spiSuperChargeMult(){ return 1 + (stats.spi || 0) * SPI_SUPER_CHARGE_PCT; }
-  function conBonusHearts(){ return Math.floor((stats.con || 0) / CON_HEARTS_PER_POINT); }
+  function statPoints(value){ return Math.max(0, (value || 0) - 1); }
+  function strDamageMult(){ return 1 + statPoints(stats.str) * STR_DAMAGE_PCT; }
+  function dexProjectileSpeedMult(){ return 1 + statPoints(stats.dex) * DEX_PROJECTILE_SPEED_PCT; }
+  function dexPerfectCritBonus(){ return statPoints(stats.dex) * DEX_PERFECT_CRIT_PCT; }
+  function spiSuperChargeMult(){ return 1 + statPoints(stats.spi) * SPI_SUPER_CHARGE_PCT; }
+  function conBonusHearts(){ return Math.floor(statPoints(stats.con) / CON_HEARTS_PER_POINT); }
   function maxLivesCap(){ return MAX_LIVES + conBonusHearts(); }
   function effectiveProjectileSpeed(){ return PROJECTILE_SPEED * dexProjectileSpeedMult(); }
 
@@ -2445,6 +2475,18 @@
   const comboEl = document.getElementById('combo');
   const livesEl = document.getElementById('lives');
   const grooveEl = document.getElementById('groove');
+  const statHudEls = {
+    str: document.getElementById('statStrVal'),
+    dex: document.getElementById('statDexVal'),
+    con: document.getElementById('statConVal'),
+    spi: document.getElementById('statSpiVal')
+  };
+  function flashStatHud(key){
+    const el = statHudEls[key];
+    if(!el) return;
+    el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 1600);
+  }
   const judgeEl = document.getElementById('judge');
   const overlay = document.getElementById('overlay');
   // The fixed-position mobile joystick/super/pause controls sit at a higher
@@ -2707,6 +2749,10 @@
     scoreEl.textContent = Math.round(score);
     comboEl.textContent = combo;
     livesEl.textContent = ('♥ '.repeat(Math.max(lives,0)) + '♡ '.repeat(Math.max(START_LIVES-lives,0))).trim();
+    statHudEls.str.textContent = stats.str;
+    statHudEls.dex.textContent = stats.dex;
+    statHudEls.con.textContent = stats.con;
+    statHudEls.spi.textContent = stats.spi;
     grooveEl.style.width = Math.max(0,Math.min(100,groove)) + '%';
     levelNumEl.textContent = difficulty === 'endless' ? levelIndex : (levelIndex + '/' + TOTAL_LEVELS);
     bpmNumEl.textContent = Math.round(currentBPM);
@@ -5876,17 +5922,27 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
   // Fires once per level clear, before the real upgrade choice — a guaranteed, no-decision
   // "both sides are leveling up" beat to sit against the enemy-health ramp, distinct from
   // the deliberate upgrade screen that follows it. See the RPG stats block above.
+  // Pip-bar readout used on the fighter-select detail screen (starting stats only run
+  // 1-4, so a 4-pip scale reads cleanly there — the live in-run HUD just shows numbers
+  // since stats can climb well past 4 over a run).
+  function statPipRow(label, value, max=4){
+    const filled = '■'.repeat(Math.max(0, Math.min(max, value)));
+    const empty = '□'.repeat(Math.max(0, max - value));
+    return `<div class="fighter-stat-row"><span class="fighter-stat-name">${label}</span><span class="fighter-stat-pips">${filled}${empty}</span></div>`;
+  }
+
   function statLabel(key){
     return { str:'Strength', dex:'Dexterity', con:'Constitution', spi:'Spirit' }[key];
   }
 
   function statSummaryLine(key){
-    if(key === 'str') return `Damage +${Math.round(stats.str * STR_DAMAGE_PCT * 100)}%`;
-    if(key === 'dex') return `Projectile Speed +${Math.round(stats.dex * DEX_PROJECTILE_SPEED_PCT * 100)}% · Perfect Crit +${Math.round(stats.dex * DEX_PERFECT_CRIT_PCT * 100)}%`;
-    if(key === 'spi') return `Super Charge +${Math.round(stats.spi * SPI_SUPER_CHARGE_PCT * 100)}%`;
+    if(key === 'str') return `Damage +${Math.round(statPoints(stats.str) * STR_DAMAGE_PCT * 100)}%`;
+    if(key === 'dex') return `Projectile Speed +${Math.round(statPoints(stats.dex) * DEX_PROJECTILE_SPEED_PCT * 100)}% · Perfect Crit +${Math.round(statPoints(stats.dex) * DEX_PERFECT_CRIT_PCT * 100)}%`;
+    if(key === 'spi') return `Super Charge +${Math.round(statPoints(stats.spi) * SPI_SUPER_CHARGE_PCT * 100)}%`;
     if(key === 'con'){
-      const into = stats.con % CON_HEARTS_PER_POINT;
-      if(into === 0) return `+1 Max Heart! (${conBonusHearts()} total)`;
+      const points = statPoints(stats.con);
+      const into = points % CON_HEARTS_PER_POINT;
+      if(points > 0 && into === 0) return `+1 Max Heart! (${conBonusHearts()} total)`;
       return `Toughness ${into}/${CON_HEARTS_PER_POINT} to next heart`;
     }
     return '';
@@ -5921,6 +5977,8 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     mode = 'upgrade';
 
     const statKey = rollLevelUpStat();
+    setHUD();
+    flashStatHud(statKey);
     showLevelUpScreen(levelIndex, statKey, () => {
       // Easy/Normal get generous rerolls to encourage experimenting with the build; Hard/
       // Extreme/Endless keep one.
@@ -7231,26 +7289,34 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     document.getElementById('retryBtn').addEventListener('click', () => showMainMenu());
   }
 
+  // Starting RPG stats per fighter — each totals exactly 10 points (see stats system below),
+  // distributed to lean into an identity the elemental Super already pushes toward, without
+  // any fighter starting a statistically "better" run. Nothing locks a fighter to their
+  // starting lean: a Fire run that rolls Dexterity all game can still become a crit build.
   const FIGHTER_INFO = {
     fire: {
       name:'Fire', instrument:'Electric Guitar', super:'Lane Laser',
       vibe:'Lead · Burn · Destroy',
-      desc:'A hot red electric lead. Full-lane laser clears enemies and shields in your current lane.'
+      desc:'A hot red electric lead. Full-lane laser clears enemies and shields in your current lane.',
+      stats:{ str:4, dex:2, con:1, spi:3 }
     },
     earth: {
       name:'Earth', instrument:'Bass Guitar', super:'Fault Line',
       vibe:'Low · Heavy · Relentless',
-      desc:'A heavy green bass. Fault Line cracks your lane and slows enemies to a crawl.'
+      desc:'A heavy green bass. Fault Line cracks your lane and slows enemies to a crawl.',
+      stats:{ str:3, dex:1, con:4, spi:2 }
     },
     water: {
       name:'Water', instrument:'12-String Guitar', super:'All-Lane Fire',
       vibe:'Shimmer · Flow · Resonate',
-      desc:'A shimmering blue 12-string. Water Super turns each hit into pressure across all four lanes.'
+      desc:'A shimmering blue 12-string. Water Super turns each hit into pressure across all four lanes.',
+      stats:{ str:2, dex:2, con:3, spi:3 }
     },
     air: {
       name:'Air', instrument:'Mandolin', super:'Knockback',
       vibe:'Light · Quick · Bright',
-      desc:'A bright cyan mandolin. Air Super blasts the whole board backward and thrives on movement.'
+      desc:'A bright cyan mandolin. Air Super blasts the whole board backward and thrives on movement.',
+      stats:{ str:1, dex:4, con:2, spi:3 }
     }
   };
 
@@ -7446,7 +7512,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
           <div class="home-wave-line"></div>
           <h1 class="home-logo"><span>ROGUE</span> <span>WAVE</span></h1>
           <div class="home-tagline">ELEMENTAL RHYTHM COMBAT</div>
-          <div class="home-version">Prototype v3.2.0 · Joshua Sussman</div>
+          <div class="home-version">Prototype v3.3.0 · Joshua Sussman</div>
         </div>
 
         ${musicianBandStrip()}
@@ -7826,6 +7892,14 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
           <div class="fighter-detail-vibe">${info.vibe}</div>
 
           <div class="fighter-detail-panel">
+            <div class="fighter-detail-label">STATS</div>
+            ${statPipRow('STR', info.stats.str)}
+            ${statPipRow('DEX', info.stats.dex)}
+            ${statPipRow('CON', info.stats.con)}
+            ${statPipRow('SPI', info.stats.spi)}
+          </div>
+
+          <div class="fighter-detail-panel">
             <div class="fighter-detail-label">SUPER</div>
             <div class="fighter-detail-super">${info.super}</div>
             <p>${info.desc}</p>
@@ -7886,7 +7960,7 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     fasterChargeStacks = 0;
     fighterSuperStacks = {};
     echoShotCounts = {};
-    stats = { str:0, dex:0, con:0, spi:0 };
+    stats = { ...FIGHTER_INFO[fighter].stats };
     sinceCategoryOffered = {};
     mods = {
       elementScoreMult:{}, elementBypassChance:{}, elementDamageMult:{}, pierceCount:0,
