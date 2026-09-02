@@ -6698,22 +6698,43 @@ enemies.forEach(e=>{if(!e.alive)return;const r=applyHitToEnemy(e,'earth',superOp
     return cycle[laneIdx % cycle.length];
   }
 
+  // Enemies always enter fresh from the top (progress 0), same as real gameplay — previously
+  // every spawn (including every recycle) was created already at 50% progress, so opening
+  // the arena dropped "a bunch of them" onto the midline at once instead of showing an
+  // approach. See recycleAuditionEnemies for how a lane occasionally gets a second, later
+  // enemy — that natural time offset is what stages a pierce/chain target behind the first.
   function spawnAuditionEnemyInLane(laneIdx){
     const now = audioCtx.currentTime;
     const fallDuration = 10;
-    const enemy = spawnEnemy(laneIdx, now - fallDuration * 0.5, now + fallDuration * 0.5, auditionShieldForLane(laneIdx));
-    auditionEnemies[laneIdx] = enemy;
+    const enemy = spawnEnemy(laneIdx, now, now + fallDuration, auditionShieldForLane(laneIdx));
+    (auditionEnemies[laneIdx] = auditionEnemies[laneIdx] || []).push(enemy);
   }
+
+  // Up to AUDITION_LANE_ENEMY_CAP enemies per lane: a lane always keeps at least one enemy
+  // approaching, and periodically gets a second one added behind the first while it's still
+  // en route — a staggered same-lane pair, so pierce and other multi-target upgrades have
+  // something real to chain through rather than only ever facing one enemy per lane.
+  const AUDITION_LANE_ENEMY_CAP = 2;
+  const AUDITION_SECOND_ENEMY_CHANCE = 0.4;
 
   function recycleAuditionEnemies(){
     if(!auditionActive) return;
     const now = audioCtx.currentTime;
 
     for(let lane = 0; lane < 4; lane++){
-      const e = auditionEnemies[lane];
-      if(!e || !e.alive || enemyProgress(e, now) > 0.85){
-        if(e && e.alive){ e.alive = false; e.el.remove(); }
-        spawnAuditionEnemyInLane(lane);
+      const list = (auditionEnemies[lane] || []).filter(e => {
+        if(!e.alive || enemyProgress(e, now) > 0.85){
+          if(e.alive){ e.alive = false; e.el.remove(); }
+          return false;
+        }
+        return true;
+      });
+      auditionEnemies[lane] = list;
+
+      if(list.length < AUDITION_LANE_ENEMY_CAP){
+        if(list.length === 0 || Math.random() < AUDITION_SECOND_ENEMY_CHANCE){
+          spawnAuditionEnemyInLane(lane);
+        }
       }
     }
 
