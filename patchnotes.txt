@@ -1,0 +1,3491 @@
+Rogue Wave — Patch Notes (v0.1 → v0.14)
+Prototype built as "Spell Jam," rebranded to "Rogue Wave" at v0.7.
+
+v0.1 — First Playable (unversioned prototype)
+The very first working build. Core question being tested: does hitting a beat grid across four lanes feel musical at all?
+	•	4 lanes, A/S/D/F for direct lane selection
+	•	Arrow keys (↑ → ↓ ←) fire attacks timed to a metronome beat
+	•	Web Audio lookahead scheduler (not setTimeout) for drift-free timing
+	•	Perfect / Good / Miss judgment windows
+	•	Fixed a spawn-cursor bug that was silently preventing any enemies from appearing at all
+
+v0.2 — "10 Stages"
+	•	Broke the run into 10 stages, each ending in a 2-choice upgrade screen
+	•	First upgrade pool: Add Elemental Note, Double-Time (subdivision), Extra Life, Groove Insurance, Virtuoso (score multiplier)
+	•	Per-stage BPM and enemy-density progression tables introduced
+
+v0.3 — "Measure & Lanes"
+	•	Redesigned the rhythm system around a single fixed 4/4 bar with real subdivisions (eighth notes) instead of the bar simply growing longer
+	•	Added a continuously sweeping playhead visual instead of discrete flashing beat slots
+	•	Note markers positioned by true beat fraction, with bar-boundary dividers
+
+v0.4 — "Fixed Elements · 10 Levels"
+	•	Locked the arrow-key → element mapping permanently: ↑ Air, ← Water, → Fire, ↓ Earth (previously arbitrary per-slot)
+	•	Lanes became purely positional (numbered 1–4), with no elemental identity of their own
+	•	Deliberately sparse starting rhythm (2 notes; beat 1 kept empty for breathing room, later tuned to land on beats 2 & 4)
+	•	Introduced Normal vs. Hard starting-rhythm rules (Hard: 3 notes, beat 1 can be occupied, earliest note always matches the fighter's element)
+	•	Upgrade screen expanded from 2 to 3 choices + Skip
+	•	10-level BPM table (88→106) and enemy-density table established
+	•	Hard Mode miss-punishment system: chance to spawn an extra enemy or shield an existing one, capped at one punishment per musical bar
+
+v0.5 — "Enemies, Shields & Projectiles"
+	•	Enemies redesigned as small code-generated SVG faces: eyes, angry brows, wobble idle animation, hit-flash, pop-out death animation
+	•	Replaced instant hits with visible traveling projectiles
+	•	Added basic black shields (any element breaks them, enemy survives, needs a second hit) and elemental shields (only the matching element breaks them)
+	•	Difficulty selection (Normal / Hard) added before each run
+	•	Major layout bug fix: body{height:100%} inside a flex column was silently letting flexbox shrink the stage back down regardless of any height set on it — fixed by switching to min-height:100% and adding flex-shrink:0
+	•	Stage height dramatically increased as a result
+
+v0.6 — "Left/Right Movement"
+	•	Movement changed from direct lane-select (A/S/D/F → lane 1–4) to relative stepping (A = one lane left, D = one lane right), freeing up hand complexity for the rhythm hand
+	•	Player starts every run in Lane 2
+	•	Full fit-to-screen layout pass: page locked to 100vh with no scrolling, all HUD chrome compacted so the stage could claim maximum vertical space
+
+v0.7 — "Rogue Wave" (full rebrand + major systems expansion)
+This was by far the largest version — a rename, a full visual identity pass, and most of the game's current systems.
+Rebrand & visual identity
+	•	Renamed Spell Jam → Rogue Wave; new neon-on-navy palette (Water #247BFF, Fire #FF4B32, Air #65E7FF, Earth #A0D94B, UI accent #39D2FF)
+	•	Added a waveform graphic cutting through the wordmark (double meaning: ocean wave / audio waveform)
+	•	Original hand-drawn SVG elemental icons (wisps, flame, waves, leaf) — not derived from any uploaded reference art
+	•	Full layout redesign: compact top bar (title + current build/rhythm only); Level/BPM/Time/Mode/Fighter/element-key/upgrade-chips/key-hints moved to a left side panel; Score/Combo/Health/Groove/Super moved to a right side panel
+	•	Old horizontal Super bar replaced with a circular elemental emblem that fills from the bottom as charge builds, glows, and displays "S READY" at full charge
+	•	Stage reclaimed roughly 20–30% more vertical space as a result
+Fighters & Supers
+	•	Fighter selection screen: Fire, Air, Earth, Water, each with a distinct Super
+	◦	Fire — Lane Laser: clears the current lane instantly, breaks shields without stopping
+	◦	Air — Knockback: pushes every enemy back toward the top of its lane, purely defensive
+	◦	Earth — Piercing Shots: temporary window where attacks pierce to a second enemy
+	◦	Water — All-Lane Fire: temporary window where every hit fires into all four lanes at once
+	•	Super meter with charge-rate tuning (0.4 → 0.8 score-to-charge conversion) and reordered charge speed (Air fastest → Earth → Fire → Water slowest)
+	•	Starting rhythm now depends on the chosen fighter (random beat positions, notes use the fighter's element)
+	•	Universal Super upgrades (Faster Charge, Encore) plus one extra upgrade per fighter (Overheat, Jetstream, Siegebreaker, Riptide)
+Bosses
+	•	Level 5 mini-boss (3 shield layers) and Level 10 final boss (5 shield layers), each requiring sequential layer breaks then a final kill hit
+	•	Fixed a real bug where the boss could simply disappear for free when the level timer ran out — now the level cannot end until the boss is actually defeated
+	•	Hard Mode bosses use a genuine mix of black and elemental shield layers — fixed a bug where independent per-layer coin flips could (and did, in testing) produce an all-elemental boss by chance
+	•	Elemental shields (on both regular enemies and bosses) only ever use elements the player has actually unlocked — fixed a fairness bug where this wasn't being enforced
+	•	New large, slow lane-crossing boss archetype that physically re-parents between lane columns on a predictable beat-quantized interval, with a fair dual-lane hit window during the transition
+Rhythm & upgrades
+	•	Fixed a real bug where silently not pressing a required note went completely unpunished — passive "skipped note" detection now works
+	•	Added a 3-2-1-GO countdown before every level so players can start on beat
+	•	Variable level durations (30s / 35s / 40s / 45–60s across level bands)
+	•	Split the old "Stronger" upgrade into Harmonious (score multiplier, also feeds Super charge) and a new Stronger (stacking chance to one-shot a shielded enemy)
+	•	Added the remaining combat/power upgrade pool: Piercing Shot, Ricochet, Wide Cast, Perfect Burst, Heavy Hit, Shield Breaker, Crushing Blow, Perfect Power, Combo Power, Groove Power, Boss Hunter
+	•	Added survival upgrades: Extra Life, Recovery, Emergency Power, Last Reserve (consumes a full Super meter instead of your last heart)
+	•	Upgrade stack cap of 5 (I–V) for Harmonious/Stronger
+	•	Upgrade weighting system: early upgrades strongly favor building out the rhythm (Add Note/Offbeat), tapering toward power/Super/survival by level 4+; missing elements are weighted ~3x more likely to be offered; sparse phrases get boosted rhythm frequency, full phrases get suppressed; taking Super upgrades increases the odds of seeing more; low health boosts survival odds; a rare "Power Surge" screen occasionally offers a heavily build-defining set of options
+Modes & meta
+	•	Menu flow: Main Menu → How To Play / Difficulty Select → Fighter Select → Level 1
+	•	Pause system (P key) — built on suspending the actual Web Audio clock, so every timer in the game pauses correctly for free
+	•	Miss Sound setting (off by default)
+	•	Endless Mode: locked by default; unlocked by beating Normal or Hard once, or via a secret code (↑↓↑↓←→←→) enterable on the How To Play screen or the Difficulty screen; uses Hard-style starting rhythm and Hard punishment rules with Normal-paced density; BPM/density/level-length keep scaling indefinitely past level 10; boss cadence (mini every 5, big every 10) extends indefinitely with escalating pressure past level 20; records (highest level, best score, best combo, bosses defeated) persist across sessions via localStorage
+	•	Difficulty screen reordered to Normal → Endless → Hard; Endless intentionally does not appear on the main menu, only on the difficulty screen
+
+v0.8 — "Combat Feel & Upgrade Practice"
+This pass was mostly about making combat feel more physical and making the upgrade screen part of the rhythm game instead of a dead menu.
+Combat feel
+	•	Normal projectile range restored to the full length of the lane
+	•	Removed the experimental half-screen projectile range after testing showed it made combat feel less satisfying
+	•	Earth’s identity stopped being tied to extra projectile range
+	•	Added more visible knockback on:
+	◦	shield breaks
+	◦	boss hits
+	•	Knockback remains intentionally modest so normal attacks cannot replace Air’s Super
+	•	Air remains the dedicated heavy-displacement fighter
+	•	Player avatar now matches the selected fighter’s element:
+	◦	Air = cyan
+	◦	Water = blue
+	◦	Fire = red/orange
+	◦	Earth = green
+	•	Lane position is now communicated through lane glow/highlighting rather than changing player color
+Perfect Burst tuning
+	•	Perfect Burst reduced from a broad splash effect to a much smaller proximity-based secondary hit
+	•	A Perfect hit can affect at most one nearby enemy
+	•	Secondary enemy must be physically close to the first target
+	•	Approximate proximity threshold: 72px
+	•	Secondary hit can cross lane boundaries only when the enemies are genuinely adjacent on screen
+	•	Secondary reward reduced to roughly half of a normal Good-hit reward
+Upgrade confirmation
+	•	Clicking an upgrade no longer instantly applies it
+	•	Upgrade flow changed to:
+	◦	select upgrade
+	◦	preview it
+	◦	press Confirm Upgrade
+	◦	begin next-level countdown
+	•	Selected card receives a clear visual highlight
+	•	Player can switch between choices before confirming
+	•	Keyboard support:
+	◦	1–3 select upgrade
+	◦	Enter confirms
+	◦	4 skips
+Rhythm upgrade preview
+	•	Note-adding upgrades now show the proposed new note directly on the measure before confirmation
+	•	Preview notes use a dashed/translucent treatment so they cannot be mistaken for already-owned notes
+Upgrade rehearsal room
+	•	Upgrade screen now doubles as a practice/rehearsal area
+	•	Current rhythm remains visible while choosing an upgrade
+	•	Player can rehearse the current phrase before committing to the next level
+	•	Practice mode:
+	◦	has no enemies
+	◦	awards no score
+	◦	does not affect combo
+	◦	does not affect Groove
+	◦	does not charge Super
+	◦	does not cost health
+	◦	does not create misses
+	•	Added a compact ▶ / ❚❚ practice control beside the rhythm display
+	•	Upgrade screens start silent by default
+	•	Pressing Play starts:
+	◦	metronome
+	◦	playhead
+	◦	rhythm practice
+	•	Changing a selected rhythm upgrade while practice is running cleanly restarts the rehearsal against the new preview phrase
+
+v0.9 — "Rhythm Density & Upgrade Flow"
+This pass pushed harder on the core idea that the player should be actively building a musical phrase rather than merely collecting combat buffs.
+New rhythm positions
+	•	Added quarter-beat subdivision upgrade positions in addition to full beats and eighth-note offbeats
+	•	New possible note positions include:
+	◦	.25
+	◦	.75
+	•	The one-bar phrase can therefore become substantially denser without needing to grow into multiple bars
+Rhythm upgrade weighting
+	•	Rhythm upgrades made substantially more common
+	•	Sparse phrases receive a major boost to Add Note / Offbeat / Subdivision availability
+	•	Stronger pity logic introduced so rhythm options are much less likely to disappear for several levels in a row
+	•	If useful empty rhythm slots remain, the upgrade generator strongly attempts to include at least one rhythm-building option
+	•	Missing elements remain more likely to appear than elements already heavily represented in the phrase
+Piercing presentation
+	•	Piercing projectiles now visibly continue through multiple enemies rather than visually disappearing at the first target
+	•	Projectile weakens after each enemy passed through:
+	◦	opacity drops
+	◦	glow decreases
+	◦	projectile gets slightly smaller
+	◦	saturation decreases
+	•	Piercing Shot can stack to increase the number of enemies a projectile passes through
+Super duration upgrades
+	•	Water and Earth received repeatable duration-oriented Super upgrades
+	•	Water’s All-Lane Fire could be extended beyond its base 8-second duration
+	•	Earth’s Piercing Shots could be extended beyond its base duration
+	•	These were later redesigned again in v0.14 when Earth received Fault Line
+
+v0.10 — "Longer Levels"
+Playtesting showed that levels often ended just as the player finally settled into the phrase they had built.
+Level durations
+Level lengths increased to:
+	•	Levels 1–3: 38 seconds
+	•	Levels 4–6: 44 seconds
+	•	Levels 7–9: 50 seconds
+	•	Level 10: 65 seconds
+	•	Endless after Level 10: approximately 55 seconds
+Timer presentation
+	•	Left HUD timer renamed/emphasized as TIME LEFT
+	•	Timer made more visually prominent
+	•	Boss overtime still replaces the number with BOSS
+Level 7 difficulty smoothing
+Level 7 had developed into a disproportionately sharp difficulty spike.
+Adjusted progression:
+	•	Level 6: spawn every 3 beats, ~40% multi-spawn
+	•	Level 7: spawn every 3 beats, ~55% multi-spawn
+	•	Level 8: spawn every 2 beats, ~55% multi-spawn
+This makes Level 7 harder than Level 6 without immediately jumping to the faster Level 8 spawn cadence.
+HUD centering
+	•	The complete HUD/game composition received a maximum width
+	•	Left and right side panels now stay visually attached to the game area instead of drifting toward the far edges of large desktop monitors
+Super visibility
+	•	Circular Super meter enlarged substantially
+	•	Super emblem increased to approximately 88px
+	•	READY state given a much stronger pulse/glow
+	•	Goal: make a charged Super difficult to forget
+Version tracking
+	•	Visible prototype version number added to the main menu
+	•	Build displayed as Prototype v10
+
+v0.11 — "HUD Fit"
+The larger Super meter from v0.10 exposed a layout problem: the emblem itself had become larger than the side panel containing it.
+Side panels
+	•	Side panel width increased from roughly 68px to 104px
+	•	Central game/HUD group widened slightly while remaining centered
+	•	Gap between the stage and side panels increased modestly
+Readability
+Slightly increased:
+	•	stat-label size
+	•	stat-value size
+	•	control/key-hint size
+	•	fighter/difficulty tag padding
+Groove meter
+	•	Groove bar widened to match the larger right-side HUD
+Super emblem
+	•	Kept the larger 88px Super circle rather than shrinking it back down
+	•	Internal elemental SVG enlarged substantially
+	•	Fixed clipping inside the right HUD panel
+CSS cleanup
+	•	Removed malformed leftover Super pulse CSS from the previous layout patch
+
+v0.12 — "Confirm Your Fighter"
+Fighter selection was changed from an immediate action into a deliberate choice.
+Fighter confirmation
+Old behavior:
+	•	clicking Fire/Air/Water/Earth immediately started the run
+New behavior:
+	•	click a fighter
+	•	fighter card highlights
+	•	confirmation button becomes available
+	•	button changes to:
+	◦	Confirm Fire
+	◦	Confirm Air
+	◦	Confirm Water
+	◦	Confirm Earth
+	•	run only begins after confirmation
+The player can freely switch fighters before confirming.
+Fire icon alignment
+	•	Fire’s SVG flame was mathematically centered but looked visually offset
+	•	Flame artwork nudged slightly left for better optical centering
+
+v0.13 — "Menu Polish & Better Rhythm Placement"
+This pass cleaned up the pre-run flow and fixed an important problem with how new rhythm notes were being placed.
+Fighter HUD preview
+	•	Selecting a fighter now immediately previews that fighter in the HUD before confirmation
+	•	Fighter preview updates:
+	◦	fighter label
+	◦	element color
+	◦	Super emblem color
+	◦	Super elemental icon
+	◦	Super fill color
+	•	Run still does not begin until Confirm Fighter
+Fire Super icon
+	•	Fire icon moved slightly downward inside the large Super circle
+	•	This fixes the flame appearing visually too high even after the horizontal centering adjustment
+Difficulty menu order
+Difficulty order changed from:
+Normal → Endless → Hard
+to:
+Normal → Hard → Endless
+Endless remains locked until unlocked and still lives inside the Difficulty screen rather than on the main menu.
+Rhythm-slot placement
+Previously, Add Note / Offbeat / Subdivision upgrades simply chose the first available slot.
+This caused new phrases to become heavily front-loaded toward the beginning of the bar.
+New weighted placement system:
+	•	exact beat 0 remains possible but deliberately rare
+	•	very early quarter-beat positions receive low weighting
+	•	half-beat positions are acceptable
+	•	later open positions receive progressively stronger weighting
+Approximate placement bias:
+	•	0.00 — very rare
+	•	0.25 — uncommon
+	•	0.50 — reasonable
+	•	0.75 — normal
+	•	later positions — favored
+This applies to:
+	•	main-beat additions
+	•	offbeats
+	•	quarter-beat subdivisions
+Goal:
+	•	preserve some breathing room at the front of the phrase
+	•	distribute musical information across the full bar
+	•	prevent every new upgrade from automatically filling the earliest hole
+	•	still allow unusual phrases that begin immediately on beat 1
+
+v0.14 — "Fault Line & Upgrade Rarity"
+Major Super-system redesign and the first real item-rarity layer.
+Earth Super redesign
+Earth’s old Piercing Shots Super was removed.
+Reason:
+	•	permanent Piercing Shot upgrades already provided the same fundamental behavior
+	•	Earth’s Super lacked a sufficiently unique battlefield role
+Earth — Fault Line
+New Earth Super:
+Fault Line
+	•	Press S to crack the entire current lane
+	•	Base duration: 7 seconds
+	•	Normal enemies in the lane move at roughly 28% of normal speed
+	•	Any enemy that enters or spawns into the affected lane while Fault Line is active is also slowed
+	•	Fault Line affects the entire lane, not merely enemies currently visible
+	•	Enemies resume normal movement when the effect ends rather than jumping forward
+	•	Fault Line receives a full lane-length cracked-earth/fissure visual
+Boss interaction
+Bosses resist Fault Line more strongly than ordinary enemies.
+Base boss slow:
+	•	roughly 48% normal movement speed
+This keeps Fault Line useful against bosses without completely disabling them.
+Deep Fracture I–V
+Earth’s old Extended Tremor line was replaced with:
+Deep Fracture I–V
+Each rank adds:
+	•	+1 second Fault Line duration
+Progression:
+	•	Base: 7s
+	•	Deep Fracture I: 8s
+	•	Deep Fracture II: 9s
+	•	Deep Fracture III: 10s
+	•	Deep Fracture IV: 11s
+	•	Deep Fracture V: 12s
+Earth Super modifiers
+Aftershock — Rare
+	•	When Fault Line expires, enemies remaining in that lane are knocked backward
+	•	Bosses receive a smaller version of the knockback
+Expanding Crack — Rare
+	•	Halfway through Fault Line, the fissure spreads into one neighboring lane
+	•	The secondary fissure lasts for the remaining part of the original effect
+Seismic Lock — Rare
+	•	Bosses become substantially more vulnerable to Fault Line
+	•	Boss movement can be reduced to roughly 34% normal speed
+
+Encore redesign
+The original Encore effect:
+	•	retain 25% of Super meter after casting
+was removed.
+New effect:
+Encore — Legendary
+	•	After using a Super, the player has 3 seconds to press S again
+	•	Second activation is free
+	•	It does not consume additional Super meter
+	•	Second activation performs a weaker version of the same fighter’s Super
+	•	Super HUD temporarily changes from:
+S READY
+to:
+S ENCORE
+during the recast window
+Per-fighter Encore behavior:
+Fire
+	•	fires a second weaker Lane Laser
+	•	approximately half-strength
+Air
+	•	triggers a second weaker global Knockback
+	•	approximately half-strength
+Water
+	•	triggers a shorter second All-Lane Fire window
+	•	roughly 3–4 seconds
+Earth
+	•	creates a shorter, weaker Fault Line
+	•	minimum duration roughly 3 seconds
+
+Upgrade rarity system
+Every upgrade now has a rarity classification.
+Tiers:
+	•	Common
+	•	Uncommon
+	•	Rare
+	•	Legendary
+Rarity affects both presentation and roll probability.
+Common
+Used mainly for straightforward, repeatable upgrades.
+Examples include:
+	•	rhythm-note additions
+	•	Harmonious stacks
+	•	Stronger stacks
+	•	simple numerical progression upgrades
+Visual treatment:
+	•	neutral/silver border
+	•	minimal glow
+Uncommon
+Used mainly for useful but relatively straightforward mechanical upgrades.
+Typical categories include:
+	•	combat upgrades
+	•	Super upgrades
+	•	survival upgrades
+	•	Faster Charge
+	•	Shield Breaker-style utility
+Visual treatment:
+	•	green/teal rarity border and glow
+Rare
+Used for upgrades that noticeably change how a build behaves.
+Examples:
+	•	Ricochet
+	•	Wide Cast
+	•	Perfect Burst
+	•	Heavy Hit
+	•	Overheat
+	•	Jetstream
+	•	Riptide
+	•	Aftershock
+	•	Expanding Crack
+	•	Seismic Lock
+	•	Scorch Trail
+	•	Second Wind
+	•	Echo Current
+Visual treatment:
+	•	purple/blue rarity border
+	•	stronger outer glow
+Legendary
+Reserved for highly transformative upgrades.
+Current major example:
+	•	Encore
+Visual treatment:
+	•	gold border
+	•	strong glow
+	•	animated breathing/pulsing effect
+Rarity labels
+Upgrade cards now explicitly display rarity above the upgrade name:
+COMMON UNCOMMON RARE LEGENDARY
+Element color vs. rarity color
+Element identity and rarity are intentionally separate visual systems.
+For example:
+	•	a Fire upgrade can retain its red/orange Fire glyph
+	•	while the upgrade card itself uses a purple Rare glow or gold Legendary glow
+This lets the player read both:
+	•	what the upgrade belongs to
+	•	how unusual the upgrade is
+Rarity roll weighting
+Initial prototype rarity weighting:
+	•	Common: 1.0
+	•	Uncommon: 0.72
+	•	Rare: 0.34
+	•	Legendary: 0.08
+These are relative weights, not literal percentages, because existing systems still modify the final pool:
+	•	category weighting
+	•	rhythm pity
+	•	element weighting
+	•	health weighting
+	•	Super-upgrade weighting
+
+Power Surge removed
+The old random Power Surge upgrade screen was removed.
+Reason:
+	•	rarity now naturally creates the same “special roll” moment
+	•	a glowing Rare or Legendary option communicates excitement without needing a second overlapping rarity-like system
+
+Fire Super modifier
+Scorch Trail — Rare
+	•	After Fire’s Lane Laser, the targeted lane remains scorched for roughly 3 seconds
+	•	Enemies entering the lane receive a weaker Fire hit
+	•	Scorched lane gets a lingering fiery visual
+Fire’s Super identity becomes more strongly focused on:
+	•	burst
+	•	destruction
+	•	lingering aftermath
+
+Air Super modifier
+Second Wind — Rare
+	•	Air’s Knockback produces a second automatic gust roughly 1.2 seconds later
+	•	Follow-up gust has approximately 35% of the original push strength
+Air’s Super identity becomes more strongly focused on:
+	•	displacement
+	•	repeated space creation
+	•	battlefield manipulation
+
+Water Super modifier
+Echo Current — Rare
+	•	While Water Super is active, every fourth successful hit creates an echo
+	•	One beat later, the attack repeats across all four lanes as weaker projectiles
+Water’s Super identity becomes more strongly focused on:
+	•	repetition
+	•	sustained pressure
+	•	rhythmic echoes
+
+Current Super identities after v0.14
+Fire — Lane Laser
+	•	burst lane destruction
+	•	Overheat
+	•	Scorch Trail
+	•	Encore
+Air — Knockback
+	•	global displacement
+	•	Jetstream
+	•	Second Wind
+	•	Encore
+Water — All-Lane Fire
+	•	sustained multi-lane offense
+	•	Riptide
+	•	Echo Current
+	•	Encore
+Earth — Fault Line
+	•	lane denial
+	•	slowdown
+	•	battlefield control
+	•	Aftershock
+	•	Expanding Crack
+	•	Seismic Lock
+	•	Encore
+
+v0.14 hotfix
+The first generated v0.14 build contained malformed JavaScript introduced while adding the new Super modifiers.
+Symptoms:
+	•	game remained permanently on Loading…
+Fixed:
+	•	malformed Seismic Lock upgrade closure
+	•	malformed Echo Current upgrade closure
+	•	broken Water Super / Echo Current brace structure
+	•	stale Earth Piercing-Super logic that was still present after Fault Line replaced it
+	•	stale Siegebreaker boss logic
+The repaired file remains v0.14 because this was a bugfix to the release rather than a new feature patch.
+## v0.15 — "Power-Up Crates, Rerolls & Uncapped Stacking"
+
+This pass expands run-to-run volatility: upgrade paths can now keep stacking indefinitely, every upgrade screen gets one reroll, and rare battlefield power-up crates can create short, dramatic spikes in power.
+
+### Stackable upgrades — no practical hard cap
+
+Most stackable upgrade lines are now effectively **uncapped**.
+
+This means extreme builds are theoretically possible:
+
+* Stronger Earth XXVII
+* Harmonious Fire XIV
+* Piercing Shot VIII
+* Deep Fracture XI
+* Greater Gust IX
+* Faster Charge VI
+
+The game no longer needs to stop offering a stackable simply because the player has reached rank II or V.
+
+Instead, deeper stacks become **progressively less likely to appear**.
+
+Goal:
+
+* Normal 10-level runs still mostly produce readable builds
+* Endless Mode can continue evolving indefinitely
+* absurd late-run builds remain possible without being common
+* upgrade pools do not eventually exhaust themselves
+
+### Deep-stack weighting
+
+Repeatable upgrades now receive diminishing offer weight as their rank climbs.
+
+Early ranks remain relatively easy to see.
+
+Very high ranks remain legal, but become increasingly unusual.
+
+This applies to stackable families such as:
+
+* Harmonious
+* Stronger
+* Piercing Shot
+* Boss Hunter
+* Shield Breaker
+* Crushing Blow
+* Perfect Power
+* Faster Charge
+* Hotter Beam
+* Greater Gust
+* Extended Flood
+* Deep Fracture
+
+### Scaling safety
+
+Some indefinitely stackable upgrades were adjusted so they can continue scaling without immediately breaking their underlying systems.
+
+**Faster Charge**
+
+* continues stacking
+* each rank reduces the Super threshold
+* now uses diminishing multiplicative scaling
+* minimum threshold floor prevents Super charge from effectively reaching zero
+
+**Stronger**
+
+* continues stacking beyond rank V
+* shield-bypass chance now approaches 100% progressively rather than hitting the previous hard 80% cap
+
+Other naturally additive effects such as Piercing Shot and Deep Fracture can simply continue gaining additional targets/duration.
+
+---
+
+## One free reroll per upgrade screen
+
+Every post-level upgrade screen now grants:
+
+**↻ REROLL 1**
+
+Using it:
+
+* discards all three currently offered upgrades
+* rolls three fresh choices
+* consumes the reroll for that level
+* clears any currently selected upgrade
+* clears the rhythm-note preview
+* rolls rarity again normally
+
+After use:
+
+**↻ REROLL 0**
+
+becomes disabled.
+
+### Reroll rules
+
+* exactly **1 free reroll per upgrade screen**
+* rerolls reset each level
+* rerolls cannot be banked
+* choosing or previewing an upgrade does not consume the reroll
+* Skip remains available after rerolling
+* the reroll system strongly avoids immediately returning the exact three cards that were just discarded
+
+A reroll is not guaranteed to improve rarity.
+
+A Rare can be rerolled into Commons, and three Commons can potentially reroll into a Legendary.
+
+The goal is to give the player one meaningful piece of agency against bad RNG without turning upgrade selection into unlimited fishing.
+
+---
+
+# Temporary Power-Up Crates
+
+Rare **floating wooden crates** can now appear during combat.
+
+These are temporary battlefield rewards rather than permanent build upgrades.
+
+### Crate presentation
+
+Each power-up appears as:
+
+* a floating wooden box
+* reinforced wooden/crate styling
+* the power-up icon displayed on the front
+* slight bobbing motion
+* **two elemental shield rings**
+
+The crate slowly travels down the lane similarly to an enemy.
+
+If it reaches the bottom without being opened:
+
+* it disappears
+* the player takes **no damage**
+
+This makes crates optional targets of opportunity rather than threats.
+
+### Two elemental shields
+
+Every crate generates two elemental shield layers.
+
+The player must break them sequentially with the required elements.
+
+Example:
+
+**Water → Fire**
+
+requires:
+
+1. Water hit
+2. Fire hit
+
+before the crate opens.
+
+Incorrect elements do not break the current layer.
+
+This turns each power-up into a small rhythm/build challenge:
+
+* can the player's current phrase provide the necessary elements?
+* can they move into the correct lane in time?
+* is chasing the crate worth diverting attention from enemies?
+
+---
+
+# Power-Up Event Presentation
+
+Breaking the second shield causes the crate to burst open and immediately activates its reward.
+
+The power-up name appears **large in the middle of the battlefield** as an event announcement.
+
+Examples:
+
+**MULTISHOT**
+
+**SUPER SURGE**
+
+**PIERCING ROUNDS**
+
+**HEALTH**
+
+The announcement:
+
+* rapidly scales into view
+* receives a strong glow
+* remains readable briefly
+* fades upward after roughly one second
+* does not pause gameplay
+
+Timed power-ups also receive a smaller HUD countdown after the event announcement.
+
+---
+
+# Current Power-Up Pool
+
+## Multishot
+
+**Type:** Temporary
+**Duration:** approximately 7 seconds
+
+Every successful attack also fires weaker additional shots into the adjacent lane or lanes.
+
+From an interior lane:
+
+* one weaker shot goes left
+* one weaker shot goes right
+
+At an edge:
+
+* only the valid adjacent lane receives the extra shot
+
+Multishot is intended as a temporary spread-fire event rather than replacing Water's dedicated all-lane Super.
+
+HUD example:
+
+**MULTISHOT 6s**
+
+---
+
+## Super Surge
+
+**Type:** Instant
+
+Breaking the crate immediately fills the player's Super meter to maximum.
+
+Result:
+
+* Super becomes READY immediately
+* player still decides when to press `S`
+
+Super Surge intentionally grants the meter instead of automatically firing the Super so the player keeps tactical control over activation timing.
+
+---
+
+## Piercing Rounds
+
+**Type:** Temporary
+**Duration:** approximately 7 seconds
+
+All normal projectiles gain:
+
+* **+1 additional piercing target**
+
+This stacks with permanent Piercing Shot upgrades.
+
+Example:
+
+* no Piercing Shot + Piercing Rounds = pierce 1 extra enemy
+* Piercing Shot II + Piercing Rounds = pierce 3 extra enemies
+
+HUD example:
+
+**PIERCING 5s**
+
+---
+
+## Health
+
+**Type:** Instant
+
+If the player is missing health:
+
+* restore health to the normal full amount
+
+If the player is already at full health:
+
+* gain **+1 bonus heart**
+
+This means Health crates remain valuable even when found at full health.
+
+Bonus hearts can push the player above the ordinary starting-health total.
+
+---
+
+# Power-Up Spawn Behavior
+
+Power-up crates are intentionally **rare events**.
+
+Current prototype behavior:
+
+* do not appear immediately at level start
+* only one crate can be active at a time
+* spawn checks occur periodically during combat
+* appearance includes an additional random chance
+* rough target frequency is around one meaningful opportunity every level or two rather than several crates per stage
+
+This frequency is intentionally conservative for the first test.
+
+The goal is for seeing a wooden crate to create:
+
+**"Oh — power-up."**
+
+rather than becoming routine background noise.
+
+---
+
+# Air Icon Alignment
+
+Air's elemental icon had the same optical-centering problem previously seen with Fire.
+
+Although technically centered, the wispy shape appeared too high within the large Super circle.
+
+Adjusted:
+
+* Air Super/fighter icon moved approximately **4px downward**
+
+Fire retains its existing downward optical correction.
+
+Water and Earth remain unchanged.
+
+---
+
+# Current Upgrade Philosophy After v0.15
+
+Permanent upgrades and temporary power-ups now serve clearly different purposes.
+
+### Permanent upgrades
+
+Shape the run:
+
+* add rhythm notes
+* increase elemental strength
+* create synergies
+* modify Supers
+* accumulate potentially extreme stacks
+* define the player's long-term build
+
+### Power-up crates
+
+Create short battlefield events:
+
+* sudden offensive spikes
+* emergency recovery
+* immediate Super access
+* temporary build exaggeration
+
+This keeps the core roguelite progression centered on the player's evolving musical phrase while allowing combat itself to occasionally produce unpredictable high-energy moments.
+
+---
+
+## Current build
+
+**Rogue Wave — Prototype v0.15**
+
+
+## v0.16 — "Power-Up Polish & Legendary Rebalance"
+
+This patch focuses on making power-up crates fairer and more readable, improving their interaction with normal combat, and tightening Super recharge balance.
+
+### Title screen credit
+
+* Added creator credit beneath the Rogue Wave title:
+
+  * **Rogue Wave by Joshua Sussman**
+* Prototype version remains displayed underneath
+
+---
+
+## Power-up event readability
+
+Power-up announcements now stay on screen significantly longer.
+
+Old behavior:
+
+* roughly 1 second
+
+New behavior:
+
+* roughly **2.1 seconds**
+
+Announcement flow now:
+
+* quick scale-in
+* readable hold at full opacity
+* slower upward fade
+
+This gives the player enough time to register:
+
+* MULTISHOT
+* SUPER SURGE
+* PIERCING ROUNDS
+* HEALTH
+
+without pausing gameplay.
+
+---
+
+## Legendary rarity updates
+
+Two upgrades were promoted from Rare to Legendary.
+
+### Ricochet — Legendary
+
+Previously:
+
+* Rare
+
+Now:
+
+* **Legendary**
+
+Reason:
+
+* creates automatic follow-up attacks after kills
+* can produce chain reactions
+* meaningfully changes how the player clears lanes
+* has stronger run-defining potential than a standard Rare modifier
+
+### Echo Current — Legendary
+
+Previously:
+
+* Rare
+
+Now:
+
+* **Legendary**
+
+Effect remains:
+
+* during Water Super, every fourth successful hit echoes one beat later across all four lanes as weaker projectiles
+
+Reason:
+
+* significantly changes Water’s Super rhythm
+* can create large cascading attack sequences
+* feels more transformative than a normal Rare modifier
+
+### Current Legendary pool
+
+* Encore
+* Ricochet
+* Echo Current
+
+---
+
+# Power-Up Crate Progression
+
+Power-up crates now scale their shield requirements based on difficulty and progression.
+
+## Normal Mode
+
+### Level 1
+
+* No power-up crates appear
+
+Level 1 remains focused on learning the basic rhythm/combat loop.
+
+### Levels 2–5
+
+Power-up crates begin appearing.
+
+Their two elemental shield layers can only require **elements currently present in the player’s phrase**.
+
+Example:
+
+If the player currently has:
+
+* Fire
+* Fire
+* Water
+
+then the crate can require combinations such as:
+
+* Fire → Fire
+* Fire → Water
+* Water → Fire
+* Water → Water
+
+but cannot require Air or Earth yet.
+
+This makes early crates guaranteed to be theoretically breakable.
+
+### Level 6+
+
+Normal Mode removes this restriction.
+
+Crates can now require **any elemental combination**, including elements the player has not permanently added to the phrase.
+
+This allows the crate system to become more demanding later in the run.
+
+---
+
+## Hard Mode
+
+Power-up crates can use **any elemental shield combination from the beginning**.
+
+No unlocked-element protection is applied.
+
+---
+
+## Endless Mode
+
+Like Hard Mode:
+
+* any elemental shield combination can appear immediately
+
+This keeps the mode unpredictable from the start.
+
+---
+
+# Power-Up Crate Shield Readability
+
+Two-layer elemental shields are now visually ordered.
+
+### Outer ring
+
+Represents:
+
+* **the shield that must be broken now**
+
+Presentation:
+
+* brighter
+* thicker
+* visually dominant
+
+### Inner ring
+
+Represents:
+
+* **the next required shield**
+
+Presentation before activation:
+
+* thinner
+* dimmer
+
+After the outer shield breaks:
+
+* inner ring brightens
+* border becomes thicker
+* glow increases
+
+This makes sequences such as:
+
+**Water → Fire**
+
+immediately readable instead of forcing the player to guess which colored ring is active.
+
+---
+
+# Power-Up Crates No Longer Block Shots
+
+Crates are no longer treated as normal projectile targets that stop an attack.
+
+New behavior:
+
+**Projectile → crate → enemy**
+
+A shot can:
+
+1. intersect a power-up crate
+2. break the current crate shield if the element matches
+3. continue traveling
+4. still hit the enemy behind it
+
+Piercing Shot is **not required** to shoot through crates.
+
+Crates therefore behave like bonus collision objects layered into the battlefield rather than physical cover.
+
+This means players are not punished for a crate appearing directly in front of an important target.
+
+### Piercing interaction
+
+Because the crate itself does not consume the projectile:
+
+* breaking a crate shield does not use one of the projectile’s piercing targets
+* a Piercing Shot can break a crate shield, hit an enemy, and continue through additional enemies normally
+
+---
+
+# Super Recharge Damping
+
+Sustained Supers now generate substantially less Super charge while they are active.
+
+Problem:
+
+Water’s All-Lane Fire could generate so much additional score that the player could refill the next Super while still inside the current Super, creating a near-permanent feedback loop.
+
+### New rule
+
+Normal gameplay:
+
+* **100% Super charge rate**
+
+While a sustained Super is active:
+
+* **25% Super charge rate**
+
+This only reduces **meter generation**.
+
+Score rewards remain unchanged.
+
+---
+
+## Water
+
+While **All-Lane Fire** is active:
+
+* score still accumulates normally
+* Super meter gains only **25% of normal charge**
+
+Once the Water Super expires:
+
+* charge immediately returns to 100%
+
+This substantially reduces the possibility of maintaining Water Super indefinitely.
+
+---
+
+## Earth
+
+While any active **Fault Line** exists:
+
+* Super meter gains only **25% normal charge**
+
+Once all Fault Lines expire:
+
+* charge returns to normal
+
+This includes active Fault Lines created through Encore.
+
+---
+
+## Fire
+
+Lane Laser is effectively instantaneous.
+
+Therefore:
+
+* no arbitrary post-cast recharge penalty
+* Super charge returns to normal immediately after the laser resolves
+
+Overheat does not count as an active Super for recharge reduction.
+
+---
+
+## Air
+
+Knockback is also effectively instantaneous.
+
+Therefore:
+
+* no lingering recharge penalty
+* charge returns to normal immediately after the gust resolves
+
+Jetstream and Second Wind do not keep the base Super recharge penalty active.
+
+---
+
+## Super Surge interaction
+
+The **SUPER SURGE** power-up ignores the reduced recharge rule.
+
+Breaking a Super Surge crate:
+
+* immediately fills the Super meter
+* makes the Super READY
+
+even if another sustained Super effect is currently active.
+
+This keeps Super Surge exciting and avoids making the crate feel wasted.
+
+---
+
+# Current Legendary upgrades after v0.16
+
+### Encore
+
+After using a Super:
+
+* press S again within 3 seconds
+* trigger a weaker free version
+
+### Ricochet
+
+Killing an enemy:
+
+* launches a weaker follow-up attack into a neighboring lane
+
+### Echo Current
+
+During Water Super:
+
+* every fourth successful hit
+* repeats one beat later
+* across all four lanes
+
+---
+
+# Current Normal Mode Power-Up Introduction
+
+The crate system now teaches itself progressively:
+
+**Level 1**
+
+* no crates
+
+**Levels 2–5**
+
+* crates appear
+* shield requirements limited to elements already in the phrase
+
+**Level 6+**
+
+* full elemental shield combinations unlocked
+
+This gives power-ups a proper onboarding curve rather than introducing the full complexity immediately.
+
+---
+
+v0.17 — Combat Feedback, Boss Presence & Elemental Sound
+
+v0.17 is primarily a presentation and feedback pass. The goal is to make the battlefield easier to read and give fighters, bosses, shields, and power-ups more physical identity.
+
+Enemy arrival warning
+
+Enemies now provide a small visual warning at the top of the lane as they arrive.
+
+brief glow at the top of the incoming lane
+designed to be readable in peripheral vision
+helps prevent enemies from appearing without warning
+
+Bosses receive a stronger version of the warning.
+
+Wrong-element feedback
+
+Using the wrong element against an elemental shield now gives immediate visual rejection feedback.
+
+Instead of relying on another sound effect:
+
+the enemy gives a small, quick shake
+power-up crates shake slightly
+bosses also react when the wrong element is used
+the shield still flashes as blocked
+
+The effect is intentionally subtle so it communicates:
+
+“That attack will not work.”
+
+without looking like damage or knockback.
+
+For power-up crates, the wooden box itself shakes without interfering with its normal movement down the lane.
+
+Boss presentation
+
+Bosses are being pushed further away from feeling like oversized normal enemies.
+
+Presentation changes include:
+
+stronger arrival warning
+heavier visual presence
+stronger impact sounds
+more substantial shield-break feedback
+distinct defeat sound
+Boss health
+
+Boss durability increased by 50%.
+
+This applies to:
+
+Level 5 mini-bosses
+Level 10 bosses
+Endless bosses
+
+The intention is to make bosses survive long enough for their mechanics and presentation to matter without immediately adding new attack patterns.
+
+Fighter selection sounds
+
+Selecting a fighter now plays a short sound representing that element.
+
+A small cooldown prevents rapid clicking from creating audio clutter.
+
+Air
+
+Short wind whoosh.
+
+Fire
+
+Short ignition / furnace blast.
+
+Earth
+
+Short earthquake rumble / rocky impact.
+
+Water
+
+Short rushing-water burst.
+
+These are now texture-based sounds rather than simple musical tones.
+
+The goal is for the player to be able to identify the element from sound alone.
+
+Elemental Super sounds
+
+Using a Super plays a much larger version of the fighter’s elemental sound.
+
+Air Super
+
+Broad sweeping wind gust.
+
+Fire Super
+
+Heavy furnace / flamethrower-style blast.
+
+Earth Super
+
+Deep earthquake rumble with rocky impact.
+
+Water Super
+
+Large rushing torrent / water wash.
+
+Encore uses the same elemental sound language.
+
+Shield-break sound
+
+Breaking a normal shield now has a short, crisp impact sound.
+
+Boss shield breaks use a heavier version with additional low-end weight.
+
+Wrong-element blocks do not receive another dedicated sound beyond the existing restrained blocked feedback.
+
+Power-up crate break sound
+
+Fully opening a power-up crate now produces a chunkier impact sound separate from the shield-break cue.
+
+This distinguishes:
+
+breaking a shield
+
+from:
+
+actually opening the reward box
+
+Legendary upgrade reveal
+
+When an upgrade screen contains at least one Legendary option, a short Legendary sting plays.
+
+only plays once per upgrade screen
+does not stack if multiple Legendary cards appear
+designed to make a Legendary roll immediately feel special
+Temporary power-up expiration
+
+Timed power-ups now receive a subtle audio cue when they end.
+
+Applies to effects such as:
+
+MULTISHOT
+PIERCING ROUNDS
+
+There is no looping sound while the power-up is active.
+
+The audio structure is therefore:
+
+pickup sound → gameplay → subtle expiration cue
+
+rather than adding a constant hum over the music.
+
+Boss audio
+
+Bosses now have their own small audio language.
+
+Arrival
+low impact
+rising heavy/distorted tone
+Shield break
+heavier shield crack
+additional bass impact
+Defeat
+low boom
+short upward release tone
+
+Bosses do not have a continuous background drone.
+
+Current build
+
+Rogue Wave — Prototype v0.17
+
+Current v0.17 is the first broader combat-feedback and sound-design pass. The elemental sounds are still synthesized directly through Web Audio, so they can continue to be tuned without requiring external audio files.
+
+Here’s a clean patch-note version for both.
+
+# Rogue Wave — v18 Patch Notes
+
+## Elemental Audio Upgrade
+
+* Replaced the older synthesized elemental identity sounds with recorded audio samples.
+* Added distinct elemental sounds for:
+
+  * Air
+  * Water
+  * Fire
+  * Earth
+* Fighter selection now previews the chosen element’s sound.
+* Super activation uses a larger version of the same elemental sound language.
+* Added an anti-spam cooldown to fighter-selection audio.
+
+## Combat Audio & Feedback
+
+* Added more distinct combat-state sounds:
+
+  * shield break
+  * crate break
+  * Legendary upgrade reveal
+  * boss arrival
+  * boss shield break
+  * boss defeat
+  * temporary power-up expiration
+* Wrong-element attacks use visual shake feedback rather than adding another distracting sound.
+* Normal attacks retain subtle hit feedback.
+
+## Boss Presence
+
+* Bosses were made more visually imposing.
+* Boss encounters gained heavier arrival, shield-break, and defeat feedback.
+* Bosses and shielded enemies gained more physical reaction to hits.
+
+## General Polish
+
+* Continued cleanup of power-up presentation and combat readability.
+* Elemental fighter identity became more noticeable through sound and visual feedback.
+
+---
+
+# Rogue Wave — v19 Patch Notes
+
+## Smaller, Cleaner Audio Setup
+
+* Replaced the large WAV assets with much smaller compressed MP3 versions.
+* Elemental audio data was moved out of the main HTML into:
+
+  * `roguewave-audio-data.js`
+* The game HTML is now dramatically smaller and easier to edit/share.
+* The HTML can still run safely without the audio-data file; elemental sounds simply no-op.
+* For normal play, the HTML and audio-data JS only need to sit in the same folder.
+
+## Improved Super Audio
+
+* Elemental Super audio now lasts for the **entire duration of the Super**.
+* Longer Supers loop their elemental texture underneath the effect.
+* Added subtle fade-in and fade-out.
+* Added per-element Super volume tuning:
+
+  * Air: 0.65
+  * Water: 0.62
+  * Fire: 0.62
+  * Earth: 0.52
+* Earth was reduced more because its low rumble is naturally much heavier.
+
+## First-Selection Audio Fix
+
+* Fixed the first fighter-selection sound sometimes failing to play.
+* Selecting a fighter now initializes/resumes audio and plays the elemental preview correctly.
+
+## UI Audio
+
+* Added a subtle neutral menu click for normal interface actions such as:
+
+  * Play
+  * difficulty selection
+  * Confirm Fighter
+  * Confirm Upgrade
+  * Reroll
+  * Back
+  * Skip
+
+## Rhythm Input Exploit Fix
+
+* Fixed the ability to fire twice from a single scheduled rhythm note by pressing slightly early and slightly late.
+* Each individual note occurrence can now produce only **one successful cast**.
+* Dense rhythms and subdivisions remain independently hittable.
+
+## Super Charge Balance
+
+New base thresholds:
+
+* Air: **1000**
+* Earth: **1100**
+* Fire: **1200**
+* Water: **1900**
+
+Fire and Earth now reach their Supers more frequently.
+
+## Encore Rework
+
+Encore remains a separate **Legendary upgrade**.
+
+* The Encore window now opens **after the primary Super finishes**.
+* The player then has **5 seconds** to press S.
+* Encore triggers a weaker free version of the Super.
+* HUD displays `S — ENCORE` while available.
+
+This now works properly with sustained Supers such as Fire, Earth, and Water.
+
+## Fire Super Rework
+
+Fire’s Super is now a **continuous movable laser**.
+
+* Base duration: **1 second**
+* Laser occupies the player's current lane.
+* Moving with A/D moves the laser between lanes.
+* Beam attacks at controlled intervals of roughly **5 ticks per second**.
+* It can repeatedly break shields and pressure bosses.
+* Fire now functions as an active lane-sweeping offensive Super.
+
+## Hotter Beam Rework
+
+Hotter Beam now increases Fire Super duration.
+
+Each rank adds:
+
+**+1 second**
+
+Examples:
+
+* Base: 1 sec
+* Hotter Beam I: 2 sec
+* Hotter Beam II: 3 sec
+* Hotter Beam III: 4 sec
+
+## Scorch Trail Rework
+
+Scorch Trail now leaves **3 discrete flames** after the Fire laser ends.
+
+* Flames are distributed through lanes the beam visited.
+* Each flame waits for an enemy to physically reach it.
+* The first enemy touching it receives one Fire hit.
+* Flame disappears after triggering.
+* Flames interact normally with elemental and black shields.
+* Unused flames expire after roughly 6–8 seconds.
+
+## Fire Sustained-Super Charging
+
+* Fire now uses the same reduced Super-charge generation rule as other sustained effects.
+* While the laser is active, Super recharge operates at roughly **25%** effectiveness.
+
+## Earth Fault Line Buff
+
+Fault Line now creates an immediate quake when activated.
+
+* Normal enemies in the lane are pushed backward about 10%.
+* Bosses receive a smaller push.
+* Existing Fault Line slowdown remains.
+
+## Aftershock Rework
+
+Aftershock is now an **Uncommon, stackable Earth upgrade**.
+
+### Aftershock I
+
+* A weaker secondary earthquake occurs 3 seconds after Fault Line.
+* It appears in whatever lane the player is standing in at that moment.
+
+### Aftershock II
+
+* Quakes at 3 and 6 seconds.
+
+### Aftershock III
+
+* Quakes at 3, 6, and 9 seconds.
+
+Each additional rank adds another delayed quake every 3 seconds.
+
+Secondary Fault Lines are:
+
+* shorter
+* weaker
+* less effective against bosses
+* smaller in knockback
+
+## Earth + Encore Synergy
+
+If the player has both Aftershock and Encore:
+
+* the main Fault Line creates its Aftershock chain
+* Encore becomes available when the **primary Fault Line ends**
+* the Encore Fault Line can create its own weaker Aftershock chain
+
+This allows deep Earth builds to create overlapping earthquake sequences.
+
+## Air Adjustment
+
+* Air boss knockback increased modestly.
+* Bosses now receive about **62.5%** of standard Air knockback instead of roughly half.
+
+## Water
+
+* Water remains largely unchanged.
+* Still the highest-cost Super at 1900.
+* Encore now feels better because its five-second window starts after All-Lane Fire ends.
+
+## Fire Laser Visual Fix
+
+* Fixed the laser visually fading after only a fraction of a second while its gameplay effect continued.
+* Beam now remains visible for its full actual duration.
+
+## Power-Up Crate Spawn Fix
+
+* Fixed a bug where a crate could appear to be sitting motionless at the top of a lane at the beginning of Hard Mode.
+* Crates created slightly ahead of time by the scheduler now stay hidden until their real spawn moment.
+
+## Version
+
+* Updated the game throughout to:
+
+**ROGUE WAVE**
+**by Joshua Sussman**
+**Prototype v19**
+Here’s the consolidated patch history from **v20 through v27.9**.
+
+## v20 — Difficulty / Super balance pass
+
+* Added/clarified difficulty modes:
+
+  * Easy
+  * Normal
+  * Hard
+  * Extreme
+  * Endless
+* Easy:
+
+  * 4 starting hearts
+  * slower/lighter enemy pressure
+  * 2 rerolls
+  * Skip allowed
+  * same rhythm timing windows
+* Hard:
+
+  * harder miss punishment
+  * increased pressure
+* Extreme:
+
+  * hard miss punishment
+  * no Skip
+  * 1 reroll
+  * mixed/harder phrase vocabulary earlier
+* Endless:
+
+  * survival format
+  * death ends the run
+* Super charge rebalanced.
+* Super thresholds adjusted:
+
+  * Air 1000
+  * Earth 1100
+  * Fire 1200
+  * Water 1900
+* Super charge rate moved to `0.8`.
+* BPM progression:
+
+  * Level 1 starts at 88 BPM
+  * +2 BPM per level
+  * Level 10 reaches 106 BPM
+  * Endless continues upward at +1.5/level, capped at 160.
+
+---
+
+# v21 — Major Super mutation expansion
+
+Expanded the Super upgrade pool substantially.
+
+### Fire
+
+Added:
+
+* **Flamethrower**
+
+  * Fire Super affects current + adjacent lane
+  * shorter effective range
+* **Focused Heat**
+
+  * holding the laser in one lane increases damage/tick pressure
+* **Flashover**
+
+  * moving lanes during Fire Super blasts the newly entered lane
+* **Burning Ground**
+
+  * swept lanes remain hazardous
+* **Wildfire**
+
+  * Fire Super kills leap a weaker Fire attack into an adjacent lane
+
+Existing Fire mutations retained:
+
+* Hotter Beam
+* Overheat
+* Scorch Trail
+
+### Air
+
+Added:
+
+* **Vortex**
+
+  * pulls/pushes enemies toward a central battlefield band
+  * bosses resist
+* **Tailwind**
+
+  * temporary +1 pierce after Air Super
+* **Cyclone**
+
+  * persistent lane wind zone
+* **Crosswind**
+
+  * can blow enemies sideways into neighboring lanes
+
+Existing:
+
+* Greater Gust
+* Jetstream
+* Second Wind
+
+### Water
+
+Added:
+
+* **Pressure Jet**
+
+  * turns Water Super into a focused movable lane stream
+* **Undertow**
+
+  * focused current with stronger drag/slow
+* **Tidal Surge**
+
+  * periodic global push waves
+
+Existing:
+
+* Extended Flood
+* Riptide
+* Echo Current
+
+### Earth
+
+Added:
+
+* **Seismic Wave**
+
+  * Fault Line sends damage/push across all lanes
+* **Magma Rift**
+
+  * repeated Earth damage along the crack
+* **Epicenter**
+
+  * stronger opening shock at the ideal impact zone
+* **Tremor Network**
+
+  * later Aftershocks become progressively stronger/longer
+
+Existing:
+
+* Deep Fracture
+* Aftershock
+* Expanding Crack
+* Seismic Lock
+
+### Global
+
+* **Encore** retained as a Legendary Super mutation.
+* Encore window extended/readability improved:
+
+  * approximately 6 seconds
+  * countdown shown
+  * final second made more urgent.
+
+---
+
+# v22 — Difficulty philosophy / pressure cleanup
+
+Shifted difficulty philosophy toward:
+
+> Clean play should remain manageable. Mistakes create the snowball.
+
+Changes included:
+
+* Reduced excessive raw spawn pressure on Extreme.
+* Reduced overly aggressive late Hard pressure.
+* Added more double-shielded enemies.
+* Bosses became more durable:
+
+  * Level 5 boss: 4 shield layers
+  * Level 10 boss: 6 shield layers
+* Boss movement slightly faster.
+* Extreme tuned so the player can survive through good play rather than being mathematically overwhelmed.
+* Wildfire improved:
+
+  * prefers an adjacent lane that actually contains a valid target
+  * more visible fire leap
+  * prevents useless random fizzles
+  * one-chain limit.
+
+---
+
+# v23 series — Mobile controls prototype
+
+## v23
+
+Initial mobile implementation:
+
+* swipe attacks
+* virtual movement control
+* dedicated mobile Super button
+* single-file test build
+
+## v23.5–v23.7
+
+Experimental mobile movement iterations:
+
+* several joystick/lane-control experiments
+* some versions broke due to touch-handler/scope issues
+
+## v23.8
+
+Rebuilt mobile movement from the last stable joystick-era build.
+
+Major change:
+
+* replaced joystick with a **full-width 4-lane slider**
+* tap a quarter = jump to that lane
+* drag while holding = move across lanes
+* right-hand attacks remain independent
+
+## v23.9
+
+* Swipe attacks allowed from nearly anywhere on the screen.
+* Actual controls excluded from attack gestures.
+* Improved one-handed usability.
+
+---
+
+# v24 — Mobile polish / audio restoration
+
+* Restored external audio companion support:
+
+  * `roguewave-audio-data.js`
+* Reapplied crate spawn visibility fix:
+
+  * crates should remain hidden until their actual spawn time
+* Made mobile swipes more forgiving:
+
+  * attack fires once direction is confidently detected
+  * no need to wait for finger release
+  * ~14–15 px trigger threshold
+  * small early-timing forgiveness window
+* Improved multitouch.
+* Improved pause/background behavior.
+* Continued using full-width lane slider.
+* Removed separate mobile Super button.
+* Mobile element/Super emblem became the interactive Super control.
+* Mobile HUD/layout cleanup.
+
+## v24.1
+
+Hotfix for a loading crash caused by incorrect Super variable names.
+
+Fixed mobile Super HUD to use actual game variables:
+
+* `superMeter`
+* `superReady`
+* `encoreAvailable`
+* `encoreExpire`
+* `superThreshold()`
+* `elementIcon()`
+* `FIGHTER_COLOR`
+
+v24.1 became the known-good hosted mobile build.
+
+---
+
+# v25 — Cycle movement experiment
+
+Introduced the first prototype of automatic lane cycling.
+
+### Core concept
+
+* player could enter **Cycle**
+* successful phrase progression moved player across lanes
+* manual lane input could break out of Cycle
+
+### PC controls
+
+* `1–4` direct lane selection
+* Space queues Cycle
+
+### Starter upgrades
+
+* added a pre-Level-1 upgrade choice
+
+Initial issues:
+
+* starter rhythm upgrade did not properly use the normal audition flow
+* Cycle state was not visually clear enough.
+
+---
+
+# v25.1
+
+* Added visible desktop Cycle state/button attempt.
+* Added `A/S/D/F` as alternate lane selection.
+* Continued using Space for Cycle.
+* Starter flow fixes.
+
+This also introduced a control conflict:
+
+* `S` was both lane 2 and Super.
+
+---
+
+# v25.2
+
+Starter upgrade flow improved:
+
+* starter choice reused the normal upgrade overlay
+* rhythm-note starter upgrades could use the normal preview/practice behavior
+* starter choice no longer advanced the level counter
+
+Mobile audition prototype added:
+
+* selecting rhythm upgrade opened dedicated audition mode
+* upgrade overlay hidden
+* swipes judged as practice inputs
+* Back / Confirm controls
+* intended to work for both starter and normal rhythm upgrades
+
+Cycle behavior still moved on scheduled notes whether the player hit them or not.
+
+---
+
+# v25.3
+
+Cycle movement corrected:
+
+* successful note → Cycle advances
+* miss → no movement
+* wrong input → no movement
+* Space toggles/queues Cycle
+* manual lane selection reseeds position
+
+Cycle state made more visible on PC.
+
+---
+
+# v26 — Groove / Solo replaces Cycle
+
+Cycle was simplified into a much more musical control concept.
+
+### Groove
+
+Default state.
+
+* successful note fires
+* player automatically moves across lanes
+
+### Solo
+
+* stay in one lane
+* focus attacks into that lane
+
+Initially:
+
+* Space held = Solo
+* release = Groove
+
+---
+
+# v26.1
+
+Fixed desktop Groove/Solo HUD placement.
+
+* HUD had accidentally been inside mobile-only controls.
+* moved it into visible desktop UI
+* added clearer:
+
+  * `GROOVE`
+  * `SOLO`
+
+Also:
+
+* Super temporarily remapped to `E` because `S` had conflicted with ASDF lane selection.
+
+---
+
+# v26.2
+
+Groove behavior refined.
+
+Important sequencing fix:
+
+* correct note now **fires from the current lane first**
+* then Groove moves to the next lane
+
+Also:
+
+* Space changed from hold to **toggle**
+* Groove/Solo HUD hidden outside active gameplay.
+
+---
+
+# v26.3
+
+Desktop controls cleaned up.
+
+* Removed ASDF direct lane selection.
+* `1–4` = direct lane selection
+* restored:
+
+  * `S` = Super
+* Space = Groove/Solo.
+
+---
+
+# v26.4
+
+Manual lane selection integrated with Solo:
+
+* pressing `1–4`
+
+  * jumps directly to that lane
+  * automatically enters Solo
+
+This made direct targeting and Solo effectively the same action.
+
+---
+
+# v27 — Starter upgrades / crate & Super interaction expansion
+
+### Starter upgrades
+
+* player now chooses **2 starter upgrades** before Level 1
+* starter screen gets **2 shared rerolls**
+* starter rhythm upgrades retain practice/audition flow
+
+### Crates
+
+* crates became susceptible to knockback
+* shield breaks physically push crates
+* Super knockback can affect crates
+
+### Super elemental damage
+
+Supers now interact with shields as their actual element:
+
+* Air Super → Air damage
+* Water Super → Water damage
+* Fire Super → Fire damage
+* Earth Super → Earth damage
+
+This applies to:
+
+* enemies
+* bosses
+* crate shields
+
+Super mutation interactions expanded for crates too:
+
+* Pressure Jet
+* Tidal Surge
+* Seismic Wave
+* Magma Rift
+* Cyclone
+* Undertow
+* etc.
+
+---
+
+# v27.1
+
+Attempted Groove/Solo overlay visibility fix.
+
+This version was bad and was effectively discarded because the overlay logic broke the game.
+
+---
+
+# v27.2
+
+Rebuilt the overlay fix from the working v27 base.
+
+* Groove/Solo explicitly hides during:
+
+  * upgrades
+  * pause
+  * countdown
+  * menus
+  * fighter select
+  * victory/game over
+* restored only when actual combat starts/resumes.
+
+---
+
+# v27.3 — Netlify/mobile integration pass
+
+Converted the newer systems back into a proper mobile/Netlify build.
+
+### Groove/Solo UI cleanup
+
+* removed lane number from the mode label
+* `GROOVE` / `SOLO` only
+* moved out of the battlefield
+* desktop: near/below Super
+* mobile: compact control near mobile Super
+
+### Legacy Controls setting
+
+Added:
+
+**Legacy Controls: OFF** by default.
+
+OFF:
+
+* current Groove/Solo movement
+
+ON:
+
+* v24.1-style manual lane slider
+* automatic Groove movement disabled
+
+Setting persists with `localStorage`.
+
+### Mobile default behavior
+
+With Legacy OFF:
+
+* selecting a lane enters Solo
+* Groove/Solo control can return to Groove
+
+With Legacy ON:
+
+* lane slider behaves as old manual movement
+
+External audio companion hook retained.
+
+---
+
+# v27.4 — Mobile interaction / feedback pass
+
+### Mobile audition
+
+* correctly timed audition swipe fires a visual projectile
+* Confirm removed
+* audition has **Back only**
+
+### Mobile Solo
+
+* tap lane number → Solo that lane
+* active Solo lane glows yellow
+* tap same glowing lane again → return to Groove
+* tap another lane → move Solo there
+
+### Universal Super activation attack
+
+Both desktop and mobile:
+
+When any Super is activated:
+
+* immediately fires **one full-lane attack**
+* uses the fighter’s element
+* uses normal shield interaction
+* then the actual unique Super effect begins
+
+Encore gets the same opening blast.
+
+### Timing feedback
+
+* added `PERFECT / GOOD / MISS` feedback near the rhythm track
+
+Later v27.4 patches corrected this so:
+
+* Perfect/Good appears directly above the **specific note that was judged**
+* works automatically for:
+
+  * starting notes
+  * starter-added notes
+  * offbeats
+  * subdivisions
+  * later rhythm additions
+* generic wrong-input misses can remain centered.
+
+### How to Play
+
+Split into:
+
+* Desktop
+* Mobile
+
+Both tabs are available, while initially opening to the player’s current platform.
+
+---
+
+# v27.5 — Super readability pass
+
+Major visual/audio polish for Super mutations.
+
+Added lightweight procedural visual and audio feedback rather than requiring new bespoke assets.
+
+## Fire
+
+### Focused Heat
+
+* beam visibly intensifies when focus activates
+* rising heat-tone accent
+
+### Flashover
+
+* visible burst when entering another lane
+* short ignition accent
+
+### Overheat
+
+* lingering heat/smolder visual
+* subtle pulsing audio
+
+## Air
+
+### Vortex
+
+* visible compression/swirl effect
+* descending vortex tone
+
+### Greater Gust
+
+* stronger visual emphasis for upgraded gust
+
+### Jetstream
+
+* lingering wind streaks
+* airy pulse feedback
+
+### Tailwind
+
+* persistent wind-field cue
+
+### Crosswind
+
+* visible sideways gust
+* short lateral swish
+
+## Water
+
+### Base Water Super
+
+* gained a visible battlefield flood/current effect
+
+### Pressure Jet
+
+* sustained focused water-stream visual
+* high-pressure audio pulse
+
+### Tidal Surge
+
+* visible sweeping wavefront
+* low wave-impact sound
+
+### Riptide / Echo Current
+
+* translucent echo feedback
+* delayed water accents
+
+## Earth
+
+### Seismic Wave
+
+* visible ground-wave sweep
+* low impact tone
+
+### Magma Rift
+
+* periodic visible eruptions
+* rumble/crackle accents
+
+### Epicenter
+
+* expanding shock ring
+* heavy opening thump
+
+### Seismic Lock
+
+* visible restraint cue on bosses
+
+### Tremor Network
+
+* escalating aftershock visual/audio feedback
+
+## Global
+
+### Encore
+
+* visible echo/ripple
+* softer echo-like tonal cue
+
+---
+
+# v27.5 stability patches
+
+Several stability fixes were necessary after the Super-readability pass.
+
+### How to Play
+
+* fixed broken Back button
+* Desktop/Mobile tabs made available regardless of device
+
+### A/D desktop movement
+
+Reintroduced:
+
+* `A` = step left
+* `D` = step right
+
+With Legacy OFF:
+
+* A/D enters Solo
+
+With Legacy ON:
+
+* A/D acts as manual movement
+
+### Major runtime fix
+
+Fixed a crash where:
+
+* visual helpers referenced `laneEls`
+* actual game array was `lanesEls`
+
+Also fixed Tremor Network visual/audio code that had accidentally been inserted into the normal enemy render/slow path.
+
+This bug had caused:
+
+* enemies to stop appearing
+* rhythm/playhead animation to freeze
+* timer to continue running
+
+After the correction, v27.5e became the stable base.
+
+---
+
+# v27.6 — Early difficulty / crate fairness
+
+### Extreme difficulty
+
+Extreme now starts more aggressively instead of waiting several levels.
+
+Level 1:
+
+* faster enemy spawning
+* increased chance of simultaneous/multiple enemies
+
+Level 2:
+
+* elevated early pressure remains
+
+Then it transitions into the existing Extreme progression.
+
+### Crates
+
+For **Levels 1–2**:
+
+* crate elemental shield layers are guaranteed to use elements the player has already unlocked
+
+From Level 3 onward:
+
+* broader elemental crate pool returns.
+
+---
+
+# v27.7 — Solo / incoming-enemy readability
+
+### Solo
+
+* selected Solo lane number/control gets a yellow/gold glow
+* intended for both desktop and mobile
+
+### Enemy warning
+
+* added subtle incoming-enemy glow at the top of lanes
+* originally appeared ~1.5 beats before spawn.
+
+---
+
+# v27.8
+
+Incoming warning increased substantially:
+
+* warning now appears approximately **3 beats before** the enemy arrives
+* warning made slightly taller/brighter
+* easier to catch in peripheral vision.
+
+---
+
+# v27.9 — Current build
+
+### Groove/Solo board-state feedback
+
+The entire gameplay board now communicates the current movement mode.
+
+**Groove**
+
+* subtle cyan/teal playfield outline
+* gentle breathing pulse
+* slight inner glow
+
+**Solo**
+
+* subtle yellow/gold playfield outline
+* steadier/more focused glow
+
+No heavy screen tint was added, so elemental attacks and enemies remain readable.
+
+### Desktop Groove/Solo control
+
+* Groove/Solo button enlarged
+* easier to notice
+* easier to click
+* mobile button sizing largely unchanged.
+
+---
+
+# Current v27.9 control summary
+
+### Desktop
+
+* Arrow keys = elemental attacks
+* `1–4` = directly select lane + enter Solo
+* `A / D` = step left/right + enter Solo with Legacy OFF
+* `Space` = toggle Groove/Solo
+* `S` = Super
+* `P` = Pause
+
+### Mobile — Legacy OFF
+
+* swipe direction = elemental attacks
+* Groove automatically moves after successful notes
+* tap a lane = move there + Solo
+* Solo lane glows gold
+* tap same lane again = Groove
+* Groove/Solo button also toggles state
+* tap Super emblem = Super
+
+### Mobile — Legacy ON
+
+* v24.1-style manual lane slider
+* no automatic Groove movement
+* swipe attacks retained
+* current game/upgrades/Supers remain unchanged.
+
+## v30 — Elemental Musician / Visual Identity Pass
+
+### New elemental musician identity
+
+* Fighters are now stylized **elemental musicians** instead of abstract glowing player markers.
+* Each fighter has a distinct instrument:
+
+  * **Fire** — Electric Guitar
+  * **Earth** — Bass Guitar
+  * **Water** — 12-String Guitar
+  * **Air** — Mandolin
+* Characters keep the existing cartoony, neon, abstract visual style.
+* Musicians now face **up the lane / away from the camera** during play.
+* Instruments are partially obscured by the character’s body and arms so they read as being held and played.
+* Player avatars have a subtle idle animation.
+
+### Fighter select redesign
+
+* Replaced the old text-heavy fighter buttons with illustrated musician cards.
+* The first screen now stays simple: choose from the four elemental musicians.
+* Selecting a fighter opens a dedicated detail screen with:
+
+  * element
+  * instrument
+  * musical personality
+  * Super
+  * full fighter description
+  * Confirm / Back controls
+* Fighter detail layout was simplified into a compact single-column view for better desktop and mobile compatibility.
+
+### Home screen redesign
+
+* Cleaner, more game-like **ROGUE WAVE** title screen.
+* Added the subtitle **Elemental Rhythm Combat**.
+* New waveform-inspired title treatment.
+* Home screen now shows the four **elemental icons** rather than character artwork.
+* Streamlined Play, How to Play, Miss Sound, and Legacy Controls layout.
+* Endless best-run information remains visible once unlocked.
+
+### Instrument-flavored audio
+
+* Fighters now add a very subtle instrument character to their attacks while keeping the existing elemental sounds as the foundation.
+* **Earth:** low bass reinforcement.
+* **Water:** light octave shimmer inspired by a 12-string.
+* **Air:** short, bright mandolin-style pluck.
+* **Fire:** initially had a stronger distorted guitar treatment, but this was pulled back significantly. It now gets only a faint bright harmonic so it remains consistent with the other elemental sounds.
+* Fighter-select previews also have slight tonal differences.
+
+### Gameplay / balance carried forward
+
+v30 includes all previous v29.1 systems, including:
+
+* global perfect-play **threat-budget / solvability balancing**
+* Normal/Easy Level 1 crate fix
+* pirate enemy identities and formations
+* BPM wheel from 60–220 starting BPM
+* tempo-based score multiplier
+* Groove / Solo controls
+* mobile controls and audition improvements
+* elemental Super mutations and power-up systems
+
+**v30 is primarily a presentation and character-identity update; the core combat rules remain unchanged.**
+
+---
+
+## v3.0 — Upgrade Test Arena, Tutorial & Stability Pass
+
+### Live upgrade testing (replaces the old mobile-only audition)
+
+* Every upgrade card, on **both desktop and mobile**, now has its own explicit **Test** button, separate from selecting the card.
+* Test is a real, not simulated, run of the candidate upgrade:
+
+  * The upgrade's actual `apply()` runs against sandboxed copies of the mutable combat state (mods, notes, stack counters) — not a fake preview.
+  * A few practice enemies spawn with varied shields to hit.
+  * Input goes through the same judge/resolve/Super pipeline as real gameplay, so pierce, Wide Cast, elemental bypass, and **Super mutations** all behave and look exactly as they would in a real run.
+  * Super charges instantly on entry and keeps refilling every ~1.5s so mutations can be retriggered without waiting.
+* Nothing you do in a test can cost a life: test enemies are recycled before reaching the hitline, and hard-miss punishment is suppressed for the duration.
+* Exiting (Back button, `Esc` on desktop, or an edge-swipe-back gesture on mobile) fully restores score, combo, groove, Super charge, and your build — nothing leaks into the run unless the upgrade is actually confirmed afterward.
+* The exit button now uses the same styling as every other secondary button in the game, replacing the old unstyled default browser button.
+* Fixed: a Super's sound (or a mutation's tone sequence) could keep playing out its full duration after leaving a test, since it was already scheduled directly against the audio output. All sound now routes through a swappable master gain node so exiting can cut anything in flight immediately.
+* Fixed: the old desktop rhythm-practice preview (▶ on the build panel) could still be armed going into a test, firing phantom practice shots in the background over real combat. It's now guarded so it can't run at all while a test is active, and is stopped before a test opens rather than after.
+
+### Tutorial
+
+* Added a step-by-step interactive Tutorial, separate from How to Play, covering the rhythm basics, **Groove vs. Solo** (called out with its own highlighted step, since it's the easiest mechanic to miss), lane selection, shields, and Super — with separate copy for keyboard vs. touch.
+* Reachable from the main menu and from within How to Play.
+* First-ever launch now offers a "New to Rogue Wave?" prompt with **Start Tutorial** / **Skip**, remembered afterward so it won't nag again.
+
+### Bug fixes
+
+* Fixed a stack-cap exploit: capped upgrades (Piercing Shot, Boss Hunter, Crushing Blow, etc.) had no real limit and could be stacked indefinitely in a long run.
+* Fixed a double game-over race: if multiple enemies escaped in the same frame at 1 life left, the run-over sequence could fire twice, double-counting Endless-mode stats.
+* Fixed a mobile layout bug: the fixed joystick/Super/pause controls sat above menu screens in a mobile browser (without "Add to Home Screen"), visually covering the fighter-select, upgrade, and How-to-Play screens. They now hide automatically whenever a menu is open.
+
+### Versioning
+
+* Bumped the displayed build number to **v3.0** (browser tab title and main-menu footer).
+
+**v3.0 is a testing, onboarding, and stability pass — the core combat rules remain unchanged.**
+
+---
+
+## v3.1.0 — Combat Feedback, Pacing Rework & Build Variety
+
+### Combat feedback
+
+* Added HP bars for regular enemies and a segmented HP bar for bosses (hidden until their last shield layer breaks, so shield and health readouts never compete for attention).
+* Added floating damage numbers on every hit, with a distinct crit variant.
+* Reworked the underlying damage model: a single base attack damage, crit chance/multiplier, per-enemy-type max health, and per-archetype knockback susceptibility, instead of scattered one-off values.
+* Increased the knockback on ordinary hits so it reads as a real secondary tool, not just cosmetic.
+
+### Level 1–10 pacing rework
+
+* Level 1 Normal was spawning 6–8 enemies on screen at once (worst on mobile's narrower lanes) — added a hard cap on how many enemies can be alive at a time, ramping gradually per level and difficulty instead of front-loading Level 1, plus a wider Level 1–2 spawn cadence to match.
+* Levels 5–10 were still escalating far too fast on top of that fix: the BPM ramp is cut from +24 over the full run down to about **+5 total**; per-level spawn-density tables replace the old formula that kept shrinking the gap between spawns every single level.
+* From Level 5 on, a periodic "pulse" briefly raises the enemy cap for a short swarm window, then drops back to a calm baseline — deliberate pressure spikes the player has to prioritize/knockback/Super through, rather than the board staying permanently saturated for the whole level.
+* Late-run difficulty is now meant to come increasingly from enemy variety, shields, and the player's own build rather than from raw spawn rate or tempo.
+
+### Super rework
+
+* Every Super press now also lands a light hit on every enemy currently on screen, plus a knockback for anyone already close to the player — in addition to whatever the chosen fighter's own Super effect does. Previously this pre-effect blast only hit the player's current lane.
+* Water Super's "every hit also fires into the other three lanes" was landing full-strength hits in all four lanes on every note for the entire Super window, badly outscaling every other fighter's Super. Those off-lane hits are now half-power.
+
+### New upgrades
+
+* **Element Power** (Water/Fire/Earth/Air, stacking) — a genuine per-element damage multiplier, distinct from the existing score-only Harmonious and shield-bypass-only Stronger upgrades.
+* **Perfect Focus** (stacking) — extra crit chance specifically on Perfect hits.
+* **Echo Shot** — every few shots of an element, fires an extra weaker follow-up shot in the same lane.
+* **Split Shot** — every attack also fires weaker copies into both neighboring lanes at once (Wide Cast only picks one random neighbor).
+* **Solo Power** — hits landed while Soloing one lane score noticeably more, the first real reward for using Solo at all.
+* **Knockback Power** (stacking) — boosts the knockback on ordinary hits directly.
+* **Shockwave** (stacking) — strengthens the new Super trigger burst above: more damage, a harder shove, and reaches enemies further from the hitline.
+* **Chain Hit** — any landed hit, not just a Perfect, can splash into one very close nearby enemy for reduced damage (weaker and shorter-range than Perfect Burst, so both stay worth taking).
+* **Crit Damage** (stacking) — raises the crit multiplier itself, rather than just the chance to crit.
+
+### Bug fixes
+
+* Fixed Ricochet only firing on Perfect-quality kills, and only when Perfect Burst was also equipped — its own description never required either; it now fires on any kill.
+* Fixed the upgrade Test arena spawning every enemy already halfway down the lane instead of from the top, and never holding more than one enemy per lane — meaning there was never a second target to actually test Pierce against. Enemies now enter fresh from the top like real gameplay, and a lane occasionally gets a second, staggered enemy while the first is still en route.
+
+### Rerolls
+
+* Normal now gets 2 rerolls per upgrade screen (was 1), matching Easy. Hard, Extreme, and Endless keep 1.
+
+### Versioning
+
+* Adopted a version-scale convention going forward: **3.0.x** for small fixes, **3.x.0** for bigger patches, **x.0.0** for major overhauls. This pass is a **3.x.0** given its scope, hence **v3.1.0**.
+
+**v3.1.0 is a readability, pacing, and build-variety pass across the whole 10-level run — the goal throughout was to preserve the Level 1 "time to choose" feel deeper into later levels instead of the game just getting faster and busier.**
+
+---
+
+## v3.1.1 — Small Fix
+
+* Hard was dropped to 0 rerolls per upgrade screen in v3.1.0 to match its denser-pressure identity — that was too harsh. Restored to 1 (Extreme/Endless also keep 1; Easy/Normal stay at 2).
+
+---
+
+## v3.2.0 — RPG Stats & Automatic Level-Up
+
+### A second progression layer
+
+* Alongside the deliberate upgrade choices, added four RPG-style stats — **Strength, Dexterity, Constitution, Spirit** — that answer a different question than the upgrade screen: not "what am I building" but "what kind of run am I being dealt."
+* After every level clear, a brief **Level-Up screen** appears first: one random stat auto-increments by +1, shown with its current combat effect and running totals (e.g. `STRENGTH ↑` / `Damage +10%` / `STR 2 · DEX 2 · CON 0 · SPI 1`), then a tap/click on Continue leads into the real 3-choice upgrade screen as before.
+* This guarantees a small, satisfying sense of progression every single level — "both sides are leveling up" — even on rounds where the deliberate upgrade choices are subtle. A 10-level run grants roughly 9 automatic stat points this way (no roll on the level that leads into victory).
+
+### What each stat does
+
+* **Strength** — +5% damage per point.
+* **Dexterity** — +5% projectile speed and +2% Perfect crit chance per point.
+* **Constitution** — every 3 points grants +1 max heart (replaces the old fixed heart cap).
+* **Spirit** — +5% Super charge rate per point.
+* All stat gains are purely additive (`stats.x += n`); only the derived combat formulas read the totals, so every source of stat points — the automatic roll or any upgrade below — feeds the same math.
+
+### New upgrades: deliberate stat grabs
+
+* Four single-point commons (Strength/Dexterity/Constitution/Spirit +1) for doubling down on one stat by choice, not just the automatic roll.
+* Four named +3 uncommons: **Gym Rat** (STR), **Quick Hands** (DEX), **Iron Constitution** (CON), **Deep Focus** (SPI).
+* Three mixed uncommons: **Adrenaline Junkie** (DEX+2/STR+1), **Second Wind** (CON+2/SPI+1), **Virtuoso** (SPI+2/DEX+1).
+* Two rares: **Jack of All Trades** (+1 to every stat), **Built Different** (STR+2/CON+2).
+* One rare tradeoff: **Glass Cannon** (STR+4, CON-1) — the one stat pickup with a real cost.
+* One legendary: **Prodigy** (+2 to every stat).
+
+### Under the hood
+
+* Stat state is fully integrated into the existing upgrade-audition (Test) sandbox — testing a stat upgrade snapshots stats first and restores them on exit, exactly like every other piece of build state, so Testing "Gym Rat" and backing out doesn't secretly give you Strength.
+* Constitution's bonus hearts replace the old hardcoded heart cap everywhere hearts are gained (Extra Life, Recovery), so a high-Constitution run can genuinely exceed the old 4-heart ceiling.
+
+**v3.2.0 gives every level a guaranteed beat of character growth, separate from and complementary to the deliberate upgrade-screen choices — the classic roguelike split of "stats are fate, upgrades are choices."**
+
+---
+
+## v3.3.0 — Starting Characters, Stat Display, Crit & Shockwave Tuning
+
+### Fighters now start mechanically distinct
+
+* Each fighter starts with its own STR/DEX/CON/SPI spread, always totaling exactly **10 points**, so no fighter starts a statistically "better" run — they just distribute the same budget differently, leaning into the identity their elemental Super already pushes toward:
+  * **Fire** — STR 4 · DEX 2 · CON 1 · SPI 3 (aggressive damage/Super build)
+  * **Earth** — STR 3 · DEX 1 · CON 4 · SPI 2 (durable, knockback-oriented)
+  * **Water** — STR 2 · DEX 2 · CON 3 · SPI 3 (balanced, strong Super uptime)
+  * **Air** — STR 1 · DEX 4 · CON 2 · SPI 3 (fast projectiles, crit-oriented)
+* These are starting leans, not rules — a Fire run that rolls Dexterity all game and grabs Quick Hands can still become a crit build. The automatic per-level stat roll and stat upgrades from v3.2.0 work exactly the same regardless of starting character.
+* Derived stat formulas now scale off points **above 1** (the shared baseline every fighter starts with in every stat) rather than the raw value — keeps a "1 = neutral" mental model and means a stat can never swing a formula negative after a tradeoff like Glass Cannon's Constitution -1. Dexterity's Perfect crit bonus was also retuned from +2%/point to +1%/point to compensate for starting values now generally being higher.
+
+### Stats are now visible, not just felt
+
+* The fighter-select detail screen shows a **STATS** panel with 4-pip bars (■■■■) for each stat before you confirm — a pick now carries visible mechanical weight, not just flavor text.
+* The right-side HUD gets a compact **Stats** readout (STR/DEX/CON/SPI) beneath your hearts, live and updating throughout the run. Whichever stat just leveled up briefly flashes gold when the automatic Level-Up screen fires, so the character-sheet growth actually feels tangible in the moment instead of only showing up on that one screen.
+
+### Tuning
+
+* Crit damage numbers are now **red** and punchier (bigger pop/overshoot, stronger glow) instead of gold, so a crit reads as clearly distinct from a normal hit at a glance.
+* The universal Super trigger burst added earlier this session was hitting a little hard at baseline — trimmed its base damage down by roughly a third. The Shockwave upgrade's per-stack bonus on top is unchanged, so it still meaningfully strengthens the burst for players who build into it.
+
+**v3.3.0 turns the character-select screen into a real mechanical choice and makes the whole stats system — from starting spread to the level-up flash — visible at a glance instead of living only in the math.**
+
+---
+
+## v3.4.0 — Run Retries, Full Stat Breakdown, Live Count-In
+
+### You get 3 retries per run (new)
+
+* Hearts hitting 0 no longer ends the run outright. A **Defeated** screen now offers **Retry Level N** — same build, same stats, same score, hearts refilled, that level restarted — or **Give Up**.
+* Each run gets **3 retries**. Once they're used up, one more option appears: **Continue — Free Flow**, which lets the run keep going indefinitely for fun, clearly disclaimed that a Free Flow run **won't unlock Endless or count toward any Endless record**. That disclaimer also shows on the eventual "Run over" / "Run complete" screen if the run finished in Free Flow.
+* Verified via a console-traced playtest that the defeat handler fires exactly once per death with the correct retry count remaining — no accidental double-counting of retries.
+
+### Level-up screen shows the full picture
+
+* Previously only showed the one stat that just leveled up. Now shows **all four stats** — current value and current effect (`STR 4 · Damage +15%`, `DEX 2 · Projectile Speed +5% · Perfect Crit +1%`, etc.) — with the one that just went up highlighted gold with an up arrow, so you see the whole character sheet every level, not just the latest change.
+
+### Constitution actually gives you the heart now
+
+* Previously, crossing a Constitution heart-breakpoint only raised your maximum — you still had to separately heal up via Recovery or Extra Life to benefit. Now crossing a breakpoint (every 3 points) **immediately grants the heart**, refilling toward the new cap or adding on top if you were already full.
+* Fixed a related gap where Testing a Constitution upgrade in the upgrade-audition arena could leak a real heart into your run even if you backed out without confirming.
+
+### Countdown now has a live beat meter
+
+* The "3-2-1-GO" screen before every level (including retries) no longer sits frozen — the beat track is already sweeping and upcoming notes are already lighting up during the countdown, so you can find the tempo before the level actually starts instead of reacting cold on beat one.
+
+### Other
+
+* Hard and Extreme rerolls bumped back to **2** per upgrade screen (from 1), matching Easy/Normal — Endless is the only difficulty that keeps 1.
+
+**v3.4.0 is about making failure feel less final (retries, Free Flow) and making the run's state — your build, your stats, the beat — always legible rather than something you have to remember or guess at.**
+
+---
+
+## v3.4.1 — Small Fix
+
+* Earth starts at Constitution 4 (3 points above baseline), already past the first heart breakpoint — but starting hearts were set before stats, so the max heart ceiling rose without the heart actually being granted. Earth now correctly starts with 4 hearts.
+* The level-up screen's Dexterity line only showed the DEX-derived slice of Perfect crit chance ("+0%" at DEX 1), reading as "no crit chance" when there's always a baseline (2% on any hit, 10% on Perfect) under it. Now shows the total.
+
+---
+
+## v3.5.0 — Booty, Doubloons & the End-of-Run Roll
+
+### A persistent, purely cosmetic progression system
+
+* New main-menu screen, **Booty**, with three tabs — **Headwear**, **Crates**, **Instruments** — 20 cosmetics total, unlocked either by buying them with **Doubloons** or by hitting specific achievements (breaking 100 crates, clearing on Normal/Hard, three Free Flow runs, clearing on all four fighters). Achievement cosmetics are never purchasable.
+* Everything is account-wide and persists across runs and fighters — equip a hat once and every fighter wears it. Cosmetics never touch gameplay stats, and crate skins never obscure the shield rings or element color underneath.
+* **Spellecaster** is a gold recolor + glow of the existing instrument art (not a new model) — a 100-Doubloon legendary.
+* Tap any item in the grid to preview it on the character (or crate) before deciding whether to buy or equip it — the preview updates live without spending anything or touching your actual loadout.
+
+### Doubloons only come from playing, never from paying
+
+* A **Booty Roll** slot machine fires exactly once per run, at its true end (a clear, a Freeflow session ending, or a full game-over) — never on an individual retry, so failing and retrying can't be used to farm extra rolls.
+* Odds scale with difficulty and outcome (clearing pays best, Freeflow deliberately pays worse than actually finishing a run) and get a small bonus for playing at a higher starting tempo. Every roll guarantees at least 1 Doubloon, with a rare 10-Doubloon jackpot. Exact odds are intentionally never shown — difficulty select just hints "Better Booty odds" as it climbs.
+* A guaranteed Doubloon also drops from every miniboss and final boss kill, and there's a very small chance a broken power crate is hiding one too.
+* New: a rare floating Doubloon occasionally drifts sideways across the lanes mid-run (usually left-to-right, sometimes reversed), wandering back and forth a bit before it finally exits and vanishes — land any attack on it while it's in your lane to grab it. On later levels and harder difficulties it can carry 1-2 elemental shields, just like a power crate.
+* Every Doubloon you pick up plays a coin "cha-ching," and a big slot-machine payout layers that sound (plus the legendary fanfare on a jackpot) instead of playing it once.
+* Doubloons get their own gold coin-with-a-pirate-skull icon, used everywhere the currency shows up — the main menu, the Booty screen, buy buttons, the slot machine reels, and a new persistent counter in the in-run HUD next to Time Left.
+
+### Countdown now matches the level's actual tempo
+
+* The "3-2-1-GO" beat meter that starts sweeping during the countdown (added in v3.4.0) now ticks on the level's real BPM instead of a fixed interval, so a fast level's count-in is visibly faster than a slow one.
+
+### Damage numbers got bigger, not stronger
+
+* Base attack damage and enemy/boss health both scale up by the same amount (roughly 2.5x), so a high-Strength hit finally *looks* like a big number instead of getting lost in small-number rounding — the actual difficulty and time-to-kill are unchanged.
+
+**v3.5.0 adds a full cosmetic economy that's earned entirely by playing — never bought with real money, never affecting a single stat — on top of a tempo fix and a damage-legibility pass.**
+
+---
+
+## v3.5.1 — Booty Polish & Level Length
+
+* Headwear cosmetics were floating as a thin sliver above the head instead of actually resting on it. Every hat now sits lower and covers noticeably more of the head.
+* The rare floating Doubloon pickup can no longer spawn in the last 4 seconds of a level — seeing one appear right as the level ends with no time to reach it felt bad.
+* The Booty screen no longer snaps back to the top of the list every time you preview, equip, or buy something — it now stays right where you were scrolled to.
+* Levels 3 and up (including Endless) run about 5 seconds longer; the first two levels are unchanged.
+* Rewrote How to Play top to bottom: trimmed the redundant phrasing, and added the two things that were missing — a **Stats** section spelling out exactly what STR/DEX/CON/SPI do, and a **Booty & Doubloons** section covering the new economy alongside the existing Retries & Free Flow info.
+
+---
+
+## v3.5.2 — Headwear Anchor Fix
+
+* The v3.5.1 headwear pass overcorrected — hats sat too low, reading as if they were sinking into the head rather than resting on it. Every headwear overlay now shares one anchor point tuned so the brim rests right on the head's top edge, with room to nudge an individual hat's own shape (Crown, Life Preserver, Mohawk, etc.) on top of that shared anchor if one ever needs it. Wizard Hat's tall cone already looked right before, so it keeps its original position.
+
+---
+
+## v3.6.0 — Mobile Input, Interactive Tutorial & Readability Pass
+
+This pass is deliberately about mobile controls, a healthier starting rhythm, and better communication — not about raising the difficulty ceiling. Hard's current enemy pressure, spawn density, enemy speed, and boss health are all untouched.
+
+### Aether Shot — mobile lane taps and Super keep the beat
+
+* On mobile, tapping a lane on a scheduled note now also satisfies that note — you move to the lane, enter Solo, get judged Perfect/Good/Miss, keep your combo and Groove, and fire a weak neutral **Aether Shot**. Aether deals roughly 30% of a real elemental hit's damage, can chip ordinary enemy HP and black shields, but never breaks an elemental shield — the real elemental swipe stays strictly the better way to fight.
+* Activating Super on-beat (mobile) does the same: it judges the current note, preserves combo/Groove, and still triggers your Super normally — only when Super is actually about to fire, so a not-ready Super button can't be spammed for free rhythm credit.
+* Dragging across lanes never triggers Aether — only a discrete tap does, so sliding your finger around can't be used to farm hits.
+
+### Readability: secondary attacks now look like secondary attacks
+
+* Split Shot, Echo Shot, ricochets, off-lane Super hits, and Aether Shot are all visually smaller, less saturated, and softer-glowing than a real elemental hit. Aether specifically renders pale, near-colorless, and translucent — unmistakably a lesser cousin of the real thing, never competing with "this was my actual input."
+
+### Starting rhythm now favors elemental diversity
+
+* Starting phrases are generated with strong (not absolute) weighting toward introducing a new element once one has already appeared — three of the same element back to back is now the rare exception instead of routine, so a mid-run elemental addition still reads as a real difficulty spike instead of something the opener already trained around. Repeats are still legal; the fighter's own element still leads.
+
+### Mobile Groove/Solo, finally hard to miss
+
+* A large, thumb-sized Groove/Solo indicator now sits on the lower-left of the mobile screen (mirroring Super on the right) instead of a small, easy-to-overlook pill. GROOVE reads cyan with a gentle breathing pulse; SOLO reads gold with a steady glow — the button itself is now the primary state indicator, not an afterthought.
+* Restored the acquired-upgrade chip list to the mobile HUD (previously hidden entirely) as a small, compact "here's my build so far" reminder — short names, tiny text, no scrolling required.
+
+### The Booty Roll is now player-controlled
+
+* Reels spin freely under a pulsing **TAP TO STOP** prompt. Tapping begins a short, staggered deceleration — reels lock one at a time with a soft tick — instead of snapping straight to the result. The payout screen never auto-dismisses; a **Collect** button is the only way off it, so a big roll can sit on screen as long as you want.
+* The Booty shop's item cards are now genuinely responsive on mobile — names wrap instead of colliding with the Buy/Equip control, which now sits in a fixed, non-shrinking column.
+
+### Elemental audio balance
+
+* Water's recorded sample was noticeably louder than the other three. Added a centralized per-element volume multiplier (Water ~25% quieter, tuned by ear) applied once on top of the existing preview/Super gain split — an architecture extension, not a rewrite.
+
+### Aftershock says what you'll actually see
+
+* Aftershock's upgrade text now spells out the real timing (`3 seconds after Fault Line...`, `Adds another quake at 6 seconds`, `...at 9 seconds`) instead of generic "adds another secondary earthquake" phrasing.
+
+### The tutorial is now interactive
+
+* Rebuilt from a six-slide text-only walkthrough into an 8-step **live** tutorial built on the same audition-arena sandbox the upgrade Test button uses — real gameplay at a slow, forgiving 56 BPM, no lives ever at risk, nothing kept afterward. Every step requires actually doing the thing (hit a note, kill a practice enemy, enter Solo, break a shield, fire a Super into a full wave of enemies) rather than just reading about it.
+* Steps: Hit the Beat → Elements → Enemies → Changing Lanes → Groove → Solo → Shields → Super. A step's goal being met surfaces a gold **Next →** button rather than yanking you forward, so there's room to mess around with a mechanic before moving on.
+* Real UI controls get a contextual highlight ring (gold, or cyan specifically when the ask is "return to Groove") instead of another paragraph of prose. Practice enemies spawned behind the tutorial's prompt card start already low enough in the lane to stay visible. The Shields step keeps a fresh shielded target coming so practicing never runs dry, and Super spawns a full wave — including one big boss right in your Super lane — that respawns a few seconds after you clear it, so repeat Supers stay satisfying. Finishes on a proper "Tutorial Complete!" screen with a Let's Play button into difficulty select.
+* How to Play remains the full text reference; the tutorial's job is now strictly "show me and make me do it."
+
+### Export run data
+
+* A small, easy-to-miss "Export run data" link on every Run Over / Run Complete screen downloads a JSON file with the run's difficulty, fighter, outcome, score, stats, acquired upgrades, retries used, and Doubloons earned — mainly so difficulty tuning can be based on real data, though nothing stops a player from using it to compare builds.
+
+**v3.6.0 is a bet that better mobile controls, a healthier starting phrase, and actually teaching mechanics instead of describing them will raise the skill ceiling on their own, without simply piling on more enemies.**
+
+---
+
+## v3.6.1 — Tutorial Fixes
+
+* Fixed a real bug in the Shields step: the practice-enemy respawn was overwriting the tracked enemy with a fresh one in the same tick a kill was detected, so the "you did it" signal never got recorded and the step could never actually be completed.
+* Super step's boss now has real health instead of dying to a single hit — it survives the first Super and goes down over the next one or two, showing there are enemies with actual health pools, not just one-hit fodder.
+* Super now recharges on its own a couple seconds after firing (this step has no rhythm notes to hit for the normal recharge), so it can be activated again and again instead of only once.
+* The "Let's Play" button on the Tutorial Complete screen is now centered.
+
+---
+
+## v3.6.2 — Mobile Highlight Fix
+
+* Fixed the tutorial's contextual highlight ring making the mobile Groove/Solo (and Super) button disappear on Step 5 — the highlight class was setting `position:relative`, which tied in CSS specificity with the button's own `position:absolute` and (being declared later) won, collapsing it out of its fixed on-screen spot. The highlight no longer touches position at all.
+
+---
+
+## v3.6.3 — Mobile Aether & Tutorial Fixes
+
+* Tapping the Groove/Solo button now also counts as an Aether Shot opportunity, same as a lane tap or activating Super — it's an equally deliberate tap.
+* Aether Shot's timing window is a smidge more forgiving than a real swipe's — mobile taps (lane, Super, Groove/Solo) are coarser gestures than a precise directional input, so they get a little more room.
+* Fixed the real reason Solo (Step 6) could feel stuck on mobile: the step highlighted the Groove/Solo button, but the actual instructed action is tapping a lane in the bottom strip — the highlight now correctly rings the lane strip instead, and both that step and Step 4 (Changing Lanes) now say "near the bottom" explicitly so it's clear where to tap before it's ever asked of you.
+
+---
+
+## v3.6.4 — Mobile Slide & Tutorial Copy
+
+* Fixed Groove/Solo rapidly flickering back and forth when sliding a held finger across the lane strip. The "tap the lane you're already Solo'd on to return to Groove" toggle was living in the same code path as continuous drag-following, and a slow slide generates several move events while still inside the same lane before actually crossing into the next one — each of those was flipping Solo/Groove. That toggle now only ever fires on a genuine discrete tap; dragging just follows your finger and stays in Solo the whole time, same as before but without the flicker.
+* Fixed tutorial copy telling you to "Tap GROOVE" to return to Groove — the button reads **SOLO** the entire time you're still in Solo (that's its whole point, showing your current mode), so there's no "GROOVE"-labeled button on screen to tap yet. Both places this came up (Step 4 and Step 6) now correctly say "Tap SOLO to switch back," matching what the button actually says at that moment.
+
+---
+
+## v3.7.0 — Upgrade Quality System
+
+Every upgrade offer used to be a single fixed thing: take Split Shot and you always got the same 40% split, forever, on the first copy. This pass splits "which upgrade" from "how good is this particular copy," so the exact same upgrade can show up weak or exceptional depending on a quality roll — Common, Uncommon, Rare, or Legendary — made fresh every time it's offered.
+
+### Family, Rank, and Quality are now separate
+
+* **Family** is which mechanic (Split Shot, Boss Hunter, Faster Charge, etc.). **Rank** is how many times you've taken it — always "the next copy." **Quality** is how much this particular copy improves the mechanic, rolled independently every time that family is offered, regardless of rank. A first-ever Split Shot can roll Legendary; a fourth copy of something can roll Common.
+* Cards now read like "RARE · SPLIT SHOT III · Secondary shots now deal 55% damage" instead of a flat, unlabeled number.
+
+### Quality odds get better as the run gets harder
+
+* Legendary and Rare odds rise with run depth — rougher starting odds early (78% Common / 0.3% Legendary at level 1–2) opening up considerably by late Endless (43% Common / 5% Legendary at level 21+). Getting a genuinely great copy of an upgrade is meant to feel like a real, escalating possibility the deeper a run goes, not a flat lottery from minute one.
+* Pulling a Legendary strongly suppresses Legendary odds (shifted into Rare instead) for your next two upgrade screens, so Legendaries stay a real high, not something that can cluster.
+
+### ~20 upgrades now scale with quality instead of being fixed
+
+* Harmonious, Element Power, Stronger, Piercing Shot, Boss Hunter, Shield Breaker, Crushing Blow, Perfect Power, Perfect Focus, Crit Damage, Knockback Power, Shockwave, Faster Charge, Groove Insurance, Aftershock, and each fighter's Super upgrade (Hotter Beam, Greater Gust, Deep Fracture, Extended Flood) all now roll a quality that scales their strength — a Common Boss Hunter I might give a 15% shield-break chance; a Legendary one gives noticeably more, for the same rank.
+* Every family has its own hand-tuned quality table — a Rare doesn't just mean "double the Common number" everywhere; +2 seconds of Fault Line, +2 pierce targets, and +20% crit chance are each scaled to what actually makes sense for that specific mechanic.
+
+### Seven upgrades that used to be one-time now grow with you
+
+* Split Shot, Echo Shot, Wide Cast, Chain Hit, Ricochet, Perfect Burst, and Heavy Hit used to be a single fixed unlock. They're now ranked families (up to IV) that accumulate power with each copy — quality sets how much a copy adds, so the same family can end up meaningfully stronger or weaker run to run depending on the rolls it gets.
+* A Legendary-quality copy of some of these also unlocks a small extra rule on top of the bigger number: a Legendary Ricochet's shot can itself ricochet once more; a Legendary Wide Cast has a chance to fire into both neighboring lanes at once instead of one; a Legendary Chain Hit has a small chance to chain to a second enemy; a Legendary-or-Rare Echo Shot's trigger tightens from every 4th shot to every 3rd.
+
+### Supers can no longer snowball into an "I win" spam build
+
+* Taking Super-category upgrades used to make more Super upgrades show up, which made them stronger, which made even more show up — a feedback loop that rewarded rushing toward the fastest possible Super cooldown and just spamming it. That compounding bonus is gone; taking Super upgrades now gives a small, capped nudge to how often more show up (+10% on the first, +5% more on the second, then it stops), so Supers stay a strong build option without becoming the only build that matters.
+
+### What's deliberately unchanged
+
+* True Legendary-only upgrades (Encore, Prodigy, Wildfire, Crosswind, Tremor Network) stay always-Legendary — they hand you a genuinely new rule, not just a bigger number, so a quality roll doesn't apply to them.
+* Stat pickups (Strength/Dexterity/Constitution/Spirit and their named variants) and rhythm-note additions (Add/Offbeat/Subdivision) are untouched by this system — their existing reward structure already does its own job.
+* One-time situational mutations (Recovery, Emergency Power, Last Reserve, Expanding Crack, Seismic Lock, Pressure Jet, Undertow, Vortex, Cyclone, Flamethrower, Focused Heat, Flashover, and similar) keep their previous fixed rarity and behavior for now.
+
+**v3.7.0's bet: quality rolls make "which upgrades did I get, and how good were they" a much bigger source of build variety and replay value, while the Super-snowball fix specifically closes off the build that was making that variety not matter.**
+
+---
+
+## v3.8.0 — Elemental Pairs (Resonance & Fusion)
+
+A new reward for playing denser, harder rhythm phrases: any two notes exactly a quarter-beat apart form a **Pair** — same element is a **Resonance**, two different elements is a **Fusion**. Perfect both notes and the pair triggers, on top of your two completely normal attacks. Good or Miss either note and nothing happens — no punishment, you just don't get the bonus.
+
+### Ten named pairs
+
+* **Fireball** (Fire+Fire), **Wave** (Water+Water), **Whirlwind** (Air+Air), and **Rockslide** (Earth+Earth) intensify the second hit itself — bigger damage, extra knockback, or a small splash to a nearby enemy in the same lane.
+* **Steam** (Fire+Water), **Lightning** (Air+Fire), **Magma** (Fire+Earth), **Mist** (Water+Air), **Mudslide** (Water+Earth), and **Sandstorm** (Air+Earth) each add a small, distinct battlefield effect — Lightning visibly chains to a nearby enemy, Magma leaves a short-lived damaging patch, Mist gives the target a shove that reads as a slow, Sandstorm weakly hits into the adjacent lane, and so on.
+* A completed Fusion pair's shot counts as **both** its elements for shield-breaking — a Lightning hit can break either a Fire shield or an Air shield. Deliberately modest across the board: this rewards the harder execution with a nice bonus, not a screen-clearing panic button.
+
+### The rhythm track shows you the combo before you commit
+
+* Any two notes a quarter-beat apart get a small connector bracket between them on the track, labeled with the pair's name — brightening when the first note lands Perfect, flashing when the second one completes it.
+* Rhythm upgrade cards that would create a pair say so up front: instead of a generic "Add Air Note," a pairing card is headlined by what it makes — **LIGHTNING** — with the description spelling out which existing note it pairs with. The upgrade underneath is still just "adds a note"; the card just tells you what that note is about to unlock.
+* Slots that would complete a pair get a modest (not guaranteed) boost in what gets offered, and each fighter has a gentle thematic lean toward a few pairs that suit them — Fire toward Fireball/Steam/Lightning/Magma, Water toward Wave/Steam/Mist/Mudslide, and so on. You'll still regularly see everything else.
+
+### What's deliberately unchanged or deferred
+
+* Stat pickups and plain rhythm-note additions (the odds of *which* note gets offered) are the only things this touches on the upgrade side — no upgrade card can grant a guaranteed pair.
+* A pair spanning the very end of a phrase back to its own downbeat (the wrap-around case) isn't detected in this pass — only pairs within a single pass through the phrase are.
+* The four combo-building follow-up upgrades sketched during design (Harmony, Resonance, Fusion, Power Chord, and friends) are intentionally not in this pass — the pair-effect code is centralized so they can be added later without scattered special cases.
+
+**v3.8.0's bet: rewarding the notes you can already see (a tight quarter-beat phrase) with a small, readable payoff makes denser rhythm feel like a deliberate build choice instead of just "more buttons to press."**
+
+---
+
+## v3.9.0 — Elemental Pairs, Completed
+
+Fills in the pieces of the Elemental Pairs system that shipped deliberately deferred in v3.8.0: pairs that wrap around the loop, eight new upgrades built specifically around pairs, and an interactive tutorial step.
+
+### Pairs now wrap around the loop
+
+* A note sitting in the very last quarter-beat of a phrase now correctly pairs with the note at beat 0 when the loop repeats — previously this one specific position was the only spot in a phrase that couldn't form a pair. The rhythm track shows this as a connector bracket that runs off the right edge and fades, rather than drawing a nonsensical bar back to the start.
+
+### Eight new upgrades built around pairs
+
+* **Harmony** and **Fusion** each guarantee a pair by adding one note directly next to an existing unpaired one — never moving anything you've already got. Harmony offers all four elements (including a same-element Resonance); Fusion only offers the three that differ from your existing note, guaranteeing a Fusion pair. Both show you the resulting pair's name before you pick, same as any other pair-forming card.
+* **Resonance** more strongly favors same-element pairs (Fireball, Wave, Whirlwind, Rockslide) showing up in future rhythm offers.
+* **Power Chord** (+40% damage) and **Perfect Harmony** (+30% knockback/utility) scale every pair's bonus effect — the damage side and the knockback/utility side separately, since a bigger Fireball and a longer Mist push aren't the same kind of "stronger." Both only appear once you actually have a pair to benefit from.
+* **Forked Lightning**, **Dense Mist**, and **Landslide** each specifically upgrade one pair's effect — Lightning chains to a second enemy, Mist's push lingers longer, Rockslide splashes to a second target — and only show up once that specific pair exists in your phrase.
+
+### A ninth tutorial step
+
+* The interactive tutorial now ends with a **Pairs** step: a slow phrase repeating the same close Fire-then-Air pair three times across the bar, so there's a fresh attempt every beat instead of waiting a full loop between tries. Land both Perfect and watch Lightning visibly chain to a second practice target. Because this is a noticeably tighter ask than every other step (two consecutive Perfects, not just a landed hit), **Finish is available immediately** — nailing the pair is a bonus to chase, never a wall between someone and finishing the tutorial.
+
+**v3.9.0 closes out the loose ends from v3.8.0 — Elemental Pairs is now a complete system with its own dedicated upgrade path and its own place in the tutorial.**
+
+---
+
+## v3.10.0 — Pair Audio, Combat Balance & Run Analytics
+
+Development moves to the `RogueWave v4.0` project folder as of this release — it carries everything from v3.9.0 plus its own from-scratch Elemental Pair audio integration, layered with a combat balance pass and a full rebuild of the run-export analytics.
+
+### Elemental Pairs get real recorded sound
+
+* All ten pairs now play a real, individually EQ'd one-shot sample instead of a synthesized tone — mixed to sit quietly under the note that completes the pair (high-pass/low-pass/presence-dip/compression, short fades) rather than compete with it. Falls back to the old synthesized accent if the audio file is unavailable.
+* Practicing a pair-forming upgrade from the upgrade-selection screen's inline practice toggle (not the full Test button) now actually demonstrates the pair — previously that lighter preview mode predated Elemental Pairs entirely and could show PERFECT on both notes without ever triggering the pair's connector flash or sound.
+* Fixed the Legendary-cooldown check only recognizing quality-rolled Legendaries — fixed-rarity true Legendaries (Encore, Prodigy, Wildfire, Crosswind, Tremor Network) now correctly suppress Legendary odds for the next two picks too.
+
+### Combat identity pass
+
+* **Wide Cast** is now a deliberate "smart side attack" instead of a coin flip: it prefers whichever neighboring lane actually has an enemy in it (the more threatening one if both do), and hits substantially harder (50–85% power) to stay clearly distinct from Split Shot's broad-but-weak (~25%) coverage.
+* **Water Super**'s activation burst damage is trimmed — it stays useful for lane pressure and control without deleting the board through raw damage on its own.
+* Every fighter's Super now shares a universal "GET OFF ME" emergency burst on activation: normal unshielded enemies take a flat 50% of their own max HP off current health (so it can finish off something already weakened, never a straight `health *= 0.5`); bosses and shielded enemies keep their existing Super-interaction rules instead. A separate, smoothly-scaling pushback kicks in only against enemies actually closing in — nothing near the top of the lane gets shoved, capped well below Air's own dedicated knockback identity.
+* **Electric Rounds** — a new upgrade: any critical hit now arcs to one nearby enemy, dual-typed Air+Fire like a Lightning pair, but with no pair required.
+
+### Booty Roll fixes
+
+* A failed run on Hard/Extreme could roll a Jackpot-tier payout and get the full Jackpot fanfare — Jackpot is now only ever possible on an actual successful clear, matching what the "consolation roll" on a failed run is supposed to be.
+* The run-end screen now shows a Doubloon breakdown — Doubloons collected during the run, the Booty Roll amount, and the total — instead of just the roll by itself.
+* Floating Doubloon pickups now expire after ~10 seconds if uncollected, blinking during their last couple of seconds as a clear warning before they vanish.
+
+### Run export, rebuilt
+
+* The "Export run data" link now produces a genuinely detailed JSON, tracked live at each real event as it happens rather than reconstructed at export time: platform/input type, a structured upgrade history (id, family, title, rank, quality, and the level it was acquired at — every quality is per-acquisition, not per-family), rhythm accuracy (Perfect/Good/Miss, Perfect%), Elemental Pair activations by name, combat totals (kills, damage dealt, damage taken, hearts lost, shield breaks) with a best-effort damage-by-source breakdown, Super usage (including the universal burst's own hits/kills), boss kill times, board pressure sampling, Groove/Solo time split, mobile/Aether input counts, and a full Doubloon-source breakdown.
+
+**v3.10.0's bet: the recorded Pair audio and combat identity pass make the moment-to-moment feel better, while the expanded export turns every future balance decision into one backed by real playtest data instead of a guess.**
+
+---
+
+## v3.10.1 — Small Fixes
+
+* The tutorial's Pairs step practice enemy had only 3 HP against a base hit of 10 damage — it died on the very first Fire hit, before the Air note even landed 0.25 beats later, so Lightning's chain-bolt visual never had a live target to jump to and silently never appeared. Both practice enemies now have generous HP so the chain reliably has something to hit on every attempt.
+* Killing the practice boss in the tutorial's Super step was handing out a real Doubloon and incrementing the real run's boss-defeated count — neither should happen from a practice kill. Both are now scoped to real runs only, same as the Test/audition sandbox already was for other rewards.
+
+---
+
+## v3.10.2 — Elemental Pairs: the Real Fix
+
+The tutorial's Pairs step still wasn't triggering Lightning after the last pass — traced it down to an actual bug in the base Elemental Pairs system, not anything tutorial-specific.
+
+* **Root cause**: completing a pair briefly "arms" the first note while waiting for the second. That arming was being cleared based on a fixed real-time window (0.17s) rather than the fixed quarter-beat gap between the two notes — and at slower tempos, 0.17 seconds converts to *less* than a quarter-beat. At the tutorial's 56 BPM specifically, the arm was expiring before the second note even arrived, silently breaking every pair. Faster real-gameplay tempos happened to mostly clear that bar, which is why this never showed up outside the tutorial. Fixed by using a fixed beat-based margin instead of the real-time window, so this can't happen at any tempo.
+* The pair's own "you nailed it" confirmation (a name-pop, e.g. "LIGHTNING") now fires the instant a pair completes, independent of whether the completing note's own attack actually lands on an enemy — it no longer depends on combat state at all.
+* The tutorial's Pairs step now spawns a stationary, unkillable practice target in all four lanes (not just two), and no longer wanders or gets knocked out of position by repeated hits.
+* The tutorial previously ran on whatever upgrade modifiers happened to be left over from your last real run (or the page's untouched defaults if none) — never reset, never saved/restored around it. It now gets its own clean slate, properly saved and restored so exiting the tutorial mid-run can't wipe your actual upgrades.
+* The interactive tutorial now has a metronome click, same as it would in a real level — previously it had none at all.
+
+---
+
+## v3.10.3 — Small Fix
+
+* Lightning's chain (and Electric Rounds, which shares the same visual) previously drew as a straight bar that grew across the gap to its target — read more like a generic sweeping beam than a bolt actually jumping to the nearest enemy. It's now a genuine jagged zigzag line with a soft glow behind a bright core, flickering in and out instead of sweeping. Also bumped Lightning's sample volume +30%.
+
+---
+
+## v3.11.0 — Pair Modifiers & Aether Upgrades
+
+The first slice of a larger upgrade-infrastructure pass: a reusable framework for modifying an Elemental Pair you already own, a centralized Chain Lightning system, and Aether Shot's first dedicated upgrade family. The hidden Storm character and his Thunderstorm Super are a separate, larger piece and aren't in this build yet.
+
+### Centralized Chain Lightning
+
+* Every lightning-chain effect (the Lightning Pair's bonus hit, Electric Rounds) now routes through one shared targeting/damage/visual helper instead of each maintaining its own copy. Chain hits deal damage and continue their own explicit hop count, but can never spawn a brand-new chain event of their own — recursion-safe by construction, which matters as more lightning sources get added later.
+* New upgrade: **Ball Lightning** — after Lightning's chain lands, an electrical arc sweeps around the struck target, tagging nearby enemies once each for reduced damage. This intentionally recreates the "sweeping line" visual from the old Lightning bug, done safely and on purpose this time.
+
+### Elemental Pair modifiers
+
+A new reusable eligibility system — an upgrade can now declare "only offer me if the player actually has this Pair in their phrase" — replacing one-off checks with a shared table, so future Pair modifiers are cheap to add. First batch, spanning six of the ten Pairs:
+
+* **Afterburn** & **Meteor** (Fireball) — a brief burn on the target, or a wider impact that also splashes a nearby enemy for reduced damage.
+* **Breaker** (Wave) — the push now reaches every enemy in the lane, not just one.
+* **Eruption** (Magma) — the patch produces one final, smaller burst when it expires.
+* **Lingering Mist** (Mist) — the target stays slowed for a short while after the push.
+* **Quicksand** (Mudslide) — the target is briefly slowed after the push.
+* **Sand Coffin** (Sandstorm) — the displaced target is heavily slowed afterward (Air disorients, Earth traps); **Crushing Sand** adds a delayed weak follow-up hit on top. Sandstorm itself keeps its name — Sand Coffin is a modifier on it, not a replacement.
+
+(Lightning already had this exact "chains one more time" modifier shipped as Forked Lightning since v3.10.0 — same mechanic the spec called Arc Lightning, so it wasn't duplicated under a second name.)
+
+### Aether Shot's first upgrade family
+
+Aether Shot (the touch-only lane-tap input) gets four dedicated upgrades — all still low damage, still neutral, still no automatic shield bypass:
+
+* **Repulsor Shot** — large knockback, for emergency spacing.
+* **Double Tap** — a second, weaker shot fires shortly after the first. Still only one rhythm judgment; the second shot can't chain into another Double Tap or double up Super charge.
+* **Aether Pierce** — passes through one additional enemy.
+* **Aether Burst** — a small neutral splash on impact.
+
+These only appear in the upgrade pool on touch UI, where Aether Shot is actually reachable.
+
+**Next up:** the hidden Storm character (unlocked by clearing Hard), his Thunderstorm Super, and Storm-specific Super modifiers — a bigger, separate piece of work.
+
+---
+
+## v3.12.0 — Storm
+
+A fifth fighter — hidden until you've earned him.
+
+* **Storm** unlocks permanently the first time you clear a Hard-or-above run, saved the same way Endless unlocks. Before that he's invisible on the roster; after, he shows up on the musician-select screen with his own purple "SECRET" card, full stat block (STR 2 · DEX 3 · CON 2 · SPI 3), and detail screen — same treatment as the four starting fighters. He still plays the same four elemental notes; there's no fifth input, note, or shield type.
+* **Thunderstorm** (Storm's Super): for 6 seconds, every successful primary attack — a real elemental hit or a successful Aether Shot — also fires a Chain Lightning through the same centralized helper the Lightning Pair and Electric Rounds use. Split Shot, Wide Cast, Ricochet, Echo Shot, and the chain's own secondary hits never trigger it — only the one true primary hit per attack, so it can't spiral into a chain-of-chains.
+* Nine Storm-only Super modifiers, offered only while playing Storm: **Forked Thunder** and **Unlimited Power** (extra chain jumps, stacking), **Rolling Thunder** (chains strengthen the longer Thunderstorm runs, resets on end), **Static Field** (chain-hit enemies get briefly Charged; hitting a Charged enemy again pops a small burst), **Eye of the Storm** (Perfect hits crit much more during Thunderstorm), **Purple Rain** (every 3rd hit also strikes a random enemy anywhere on the board), **Storm Surge** (light knockback on chain hits), **Supercell** (6s → 8s), **Ride the Lightning** (Aether Shot's knockback is empowered during Thunderstorm), and **Thunderstruck** (Legendary — activating Thunderstorm immediately tags every unshielded normal enemy on screen once, then the 6 seconds begin as normal).
+
+**Not in this build:** Perfect Storm, Chain Reaction, and Blackout from the original design brief — held back rather than shipped half-tuned.
+
+---
+
+## v3.12.1 — Small Fix
+
+* Storm's opening note (his "starts with your own element" slot, same as every other fighter) was literally being assigned the element `storm` — which isn't a real playable note type, so it rendered as an unhittable purple blank at the start of every Storm run. He now opens with a real starter Lightning pair (Air + Fire, a quarter-beat apart) instead, which still only counts as one of his starting element slots.
+
+---
+
+## v3.12.2 — Small Fix
+
+* Storm's Super meter never actually filled — the fighter-to-Super-cost lookup table had no entry for him, so his Super threshold silently evaluated to `NaN` and the meter could never reach it (the fill bar had nothing valid to render, and Super could never legitimately become ready). Added his threshold, tuned near Air's — fast charging, matching his "good Super generation" identity.
+
+---
+
+## v3.12.3 — Small Fix
+
+* Levels run a bit longer across the board (roughly +10-13% per level). Extreme gets an additional +8 seconds on top of that, since its enemy density was starting to feel tight against the old clock.
+
+---
+
+## v3.12.4 — Booty Roll Rework
+
+* "Out of Retries" now has an Export run data link too — every other run-ending screen already had one, this one didn't.
+* Doubloon payout is reworked: instead of a separate win/lose reward table, the payout now scales off how far you actually got. The ceiling is half the level you reached (a coinflip decides which way that rounds each time), and the roll toward that ceiling favors landing close to it rather than a flat random spread. A clear and a loss at the same level reached now pay identically — reaching further is what matters, not just whether the run technically succeeded. On top of that, there's a tiny (~1%) flat chance of a real 15-coin Jackpot, completely independent of level or outcome.
+
+---
+
+## v3.13.0 — The Rest of the Upgrade Batch
+
+Closing out everything held back from the Pair Modifiers/Aether/Storm pass: Storm's last two Super modifiers, six more Pair modifiers across Whirlwind/Rockslide/Steam/Magma, a full crit-build family, and a couple of projectile mutations.
+
+### Storm
+
+* **Blackout** — enemies struck repeatedly by Thunderstorm chains in a short window become heavily slowed. Bosses are unaffected.
+* **Perfect Storm** (Legendary) — during Thunderstorm, every PERFECT primary attack launches a second, fully independent Chain Lightning origin instead of one.
+
+### Pair modifiers
+
+* **Boulder** (Rockslide) — the primary target takes stronger stagger/knockback on top of the usual splash.
+* **Scald** and **Pressure Cooker** (Steam) — a brief burn on the target, or a wider burst that also reaches a second nearby enemy at reduced damage.
+* **Lava Flow** (Magma) — patches run larger and last longer (Eruption's delayed burst waits for the longer lifetime too).
+* **Cyclone** and **Second Gust** (Whirlwind) — knockback lightly reaching adjacent lanes, or a weaker delayed follow-up gust in the same lane.
+
+### Crit-build family (general, not fighter/Pair-gated)
+
+**Hot Hand** (consecutive Perfects raise crit chance, resets on Good/Miss), **Critical Mass** (each crit strengthens the next, resets on a non-crit), **Explosive Crits** (crits splash to a nearby enemy — the splash can never itself crit), **Lucky Seven** (every 7th primary attack is a guaranteed crit), and **Perfect Measure** (clear an entire phrase loop Perfect for a bonus — resets on any Good/Miss).
+
+### Projectile mutations
+
+* **Overpenetration** — a piercing shot hits harder on each enemy after the first.
+* **Forked Shot** — on impact, the primary shot also branches weak follow-ups into both adjacent lanes (distinct from Split Shot, which branches at the moment of firing).
+* **Siege Round** (Legendary) — a transformative tradeoff: the primary shot moves much slower but hits much harder with much more knockback.
+
+**Still not in this build** from the original design brief: Chain Reaction (its "targeting freedom" is already true of the base Chain Lightning system, so it would have been a reskin of Forked Thunder/Unlimited Power rather than a real new mechanic), plus the rhythm-mutation upgrades (Refrain, Call & Response, Syncopation) and the remaining enemy-manipulation upgrades (Dominoes, Bouncer, Stage Fright, Friendly Fire) and Boomerang/Pinball — each needs either rhythm-grid-mutation care or deeper projectile/collision-lifecycle changes than the rest of this batch.
+
+---
+
+## v3.14.0 — Pair Accessibility, Chain Lightning Upgrades, Rock Shot
+
+* **Magma actually deals damage now.** Its base Pair effect was cosmetic-only — a patch visual with nothing behind it unless the player also owned the rare Eruption modifier. It's now a genuine short-lived hazard that ticks real Earth damage in the lane; Lava Flow makes it bigger and last longer, same as its description always claimed.
+* **Water Super's off-lane hits deal less damage**, and **Water's Super now takes noticeably longer to charge** — it was coming online, and hitting harder across all four lanes, more than intended.
+
+### Pair execution accessibility
+
+* **Play It Loose** (new upgrade, Normal/Hard/Extreme/Endless only): a Pair now also completes on Perfect+Good or Good+Perfect, not just Perfect+Perfect — one of the two still has to be a real Perfect.
+* **Easy Mode** got its own always-on version of this: any Perfect/Good combination completes a Pair on Easy, full stop. A Miss still breaks it. Because Easy already has this, Play It Loose never appears in Easy's upgrade pool.
+* Run exports now include `pairs.byJudgment` (perfectPerfect/perfectGood/goodPerfect/goodGood counts) to see how much the accessibility rules actually get used.
+* Pair-forming rhythm offers are noticeably less pushy — the "this slot/card would complete a Pair" bonus weight dropped from ~1.35-1.4x to ~1.18x in both places it applies. Storm in particular should see Water and Earth options regularly now instead of the generator quietly steering everything back toward his starting Lightning.
+* Fighters get a small preference boost toward **Pair *modifier*** offers (not just Pair creation) for Pairs matching their identity — Storm's is electrical: any Lightning-Pair or Chain Lightning-family card.
+
+### Chain Lightning becomes a real subsystem
+
+Three new upgrades that improve the shared Chain Lightning mechanic itself, so they benefit whichever source a build actually has (Lightning Pair, Electric Rounds, and/or Storm's Thunderstorm) — offered whenever at least one of those exists:
+
+* **Conductor** — Ball Lightning's sweep and Static Discharge's burst (below) reach farther. Coverage, not damage.
+* **High Voltage** — every Chain Lightning secondary hit, from any source, hits harder (still capped below the attack that created the chain).
+* **Static Discharge** — the last enemy any chain reaches releases one small burst to nearby enemies.
+
+Storm's own Super threshold is also up ~12% — Thunderstorm was coming online a bit too often.
+
+### Rockslide's first deeper Pair tree
+
+* **Big Boulder** — Rockslide's own primary hit gets bigger: more damage, stronger stagger and knockback.
+* **Double Boulder** — a second, weaker Boulder follows down the same lane shortly after the first.
+* **Heavy Boulder** — survivors get pushed substantially farther back. Bosses keep their usual resistance.
+
+All three stack with each other and with the existing Boulder/Landslide modifiers.
+
+### Rock Shot
+
+New crate power-up, alongside Multishot/Super Surge/Piercing Rounds/Health: opening it launches three separate, staggered giant Boulders down your current lane, each one plowing straight through everyone in the lane (real Earth damage, real shield rules, pushes survivors back). Bosses take meaningful damage but resist most of the displacement, same as everywhere else. Tracked separately in the damage-by-source export (`powerUps`) so it never gets confused with the Rockslide Pair or a normal Earth hit.
+
+### Aether
+
+* Aether's timing windows are now genuinely more forgiving than a real directional input — Perfect +25%, Good +20% — instead of one flat multiplier.
+* A successful Aether input now plays the **real musical note** for whichever element was actually scheduled, at full prominence — only the attack itself stays weak and neutral-typed. Double Tap's second shot still doesn't replay the note; it gets its own small secondary accent instead.
+* Added `aetherMiss` to the mobile analytics export.
+
+### Storm unlock, properly celebrated
+
+Clearing Hard-or-above for the first time now shows a dedicated one-time reveal — purple flash, lightning arcs, Storm's card, a Thunderstorm blurb — before the normal victory screen. Every clear after that skips straight to the normal flow; the celebration only ever fires the instant the persistent unlock actually flips from locked to unlocked.
+
+### Retries
+
+Retries per run reduced from 3 to 2 — updated everywhere that number was surfaced (defeat screens, How to Play, run export).
+
+---
+
+## v3.14.1 — Small Fix
+
+* Judgment colors now actually tell you what you got at a glance: Perfect is gold, Good is green, Miss is grey. Previously Perfect and Good used near-identical pale blue/white tones that didn't read as distinct at a glance during fast play.
+
+---
+
+## v3.14.2 — Small Fix
+
+* When the level clock runs out, you now have to actually clear the board — not just survive a boss, like before. Any enemies still alive (boss or otherwise) hold the level open with no new spawns (enemies, crates, or Doubloon pickups) until the last one falls; the clock display switches to BOSS or CLEAR to make it obvious what's being waited on.
+
+---
+
+## v3.14.3 — Small Fix
+
+* Hard and Extreme can now surprise you with a boss off the usual Level 5/10 schedule. Hard gets a scaling chance of an extra miniboss from Level 3 on; Extreme gets that same miniboss chance plus a rarer shot at a full boss. The scripted Level 5/10 bosses are untouched and still guaranteed on top of this.
+
+---
+
+## v3.15.0 — Aether Goes Cross-Platform, Encore Auto-Fires, Booty Roll Rework
+
+### Aether is now a real PC mechanic, not a mobile accommodation
+
+Press **F** on a scheduled beat to fire a weak, neutral Aether Shot in your current lane — same musical note as a real hit, real (but lesser) knockback, low damage, can't break shields. It's the same tactical choice mobile already had: "I don't care about elemental damage right now, I need to shove this back and keep my combo." This also makes Repulsor Shot, Double Tap, Aether Pierce, and Aether Burst genuinely relevant on desktop instead of an effectively mobile-only upgrade pool. Keyboard input is already precise, so PC's Aether timing window is smaller than mobile's (1.2×/1.15× vs mobile's 1.45×/1.375×). Added to the in-game key legend and both How to Play tabs.
+
+* Mobile Aether widened further — Perfect +45%, Good +40% (up from +25%/+20%), plus a little extra forgiveness specifically for early taps.
+* Aether Shot always carries decent knockback now, upgrade or not (1.8× a normal hit) — a lane tap/F-press is often a scramble move and should buy a real moment to recalibrate. Repulsor Shot stacks another ~1.9× on top of that baseline.
+
+### Encore
+
+* Manual activation window cut from 6s to 3s.
+* If you don't manually re-press Super within that window, Encore now fires on its own once it closes — it's Legendary, so you always get the second Super either way; the window is just for tactical timing.
+* Encore's own instant burst is now 15% of enemy max HP (was the full 50%) — it was stacking with the real activation's 50% burst moments earlier.
+
+### Elemental Pair generation, retuned again
+
+* The first Pair is still meant to be an exciting, discoverable find. Once you already have one, the pull toward creating *more* Pairs eases back close to normal — the pool instead leans into that Pair's own modifiers (Boulder, Big Boulder, Double Boulder, Heavy Boulder, etc.), which now get their own attractiveness boost. Build laterally first; more Pairs come later if you go looking.
+* Rerolling is allowed to be a little more adventurous toward Pairs in both cases than the initial offer.
+* Fixed a real duplication bug: same-element "Harmony" Pair cards (Fireball, Wave, Whirlwind, Rockslide) were also being offered a second time as mixed-element "Fusion" cards for the exact same note placement — Harmony now correctly only ever covers the same-element half.
+
+### Booty Roll, actually fixed this time
+
+* Reels now decelerate — a couple of slowing "clunks" before landing on the true symbol, not an instant snap.
+* Manual stop is now genuinely per-reel: each tap/click locks exactly the next reel, so three taps stops three reels, instead of one tap cascading the whole machine.
+* A real beat (700ms) between the last reel landing and the amount screen replacing it, so the roll actually registers before the payout shows.
+
+### Starting phrase
+
+* Beat 0 (the very first beat) is now clear on every difficulty except Extreme, including Hard and Endless — matches Extreme's "crowded from the opening beats" identity without forcing it everywhere else.
+
+---
+
+## v4.0.0 — Held Items
+
+This is the real v4.0. A new tactical layer sits on top of Rhythm/Super: held items.
+
+### The system
+
+* One item slot. PC: press **W** to use it. Mobile: a new Item button, stacked directly above the Super control.
+* Combat power-up crates (Rock Shot, Super Surge, Multishot, Piercing Rounds, and the new Barrier) are no longer instant — they're now held items. Health stays instant, same as before.
+* Empty slot: the crate reward is stored — "**[ITEM] ACQUIRED**", HUD lights up gold.
+* Full slot: the OLD item stays held, and the NEW crate reward activates immediately instead — "**[ITEM] AUTO ACTIVATED**". A crate is never wasted just because you're already holding something.
+* Using an item (W / tap) activates it immediately — no submenu, no pause — and empties the slot. Timed effects (Multishot, Piercing Rounds) keep running normally after that.
+
+### Barrier — new item
+
+Creates a visible protective ring around the player. The next enemy that visually crosses into that ring, in the player's *current lane*, is neutralized outright — no heart lost. Enemies in other lanes still damage the player normally. The ring is consumed the instant it protects, with its own pop/impact feedback, independent of the item slot (which already emptied the moment you activated it).
+
+### Analytics
+
+Added an `items` block to the run export: crates opened, items stored vs. auto-activated, items used, and a per-type breakdown.
+
+### Not in this build
+
+The rest of the item pool from the original spec — Freeze Frame, Powder Keg, Echo Pedal, Ricochet Rounds, Lightning Rounds, Backbeat — plus the Very Rare tier (Nuke, Black Hole) and the Joker Crate, are still on the list but didn't fit in this pass alongside the infrastructure + Barrier. Tutorial updates (an Aether-for-PC step, a short item step) are also still pending.
+
+### Small fixes
+
+* Barrier now triggers when an enemy visually crosses into the protective ring, not only at the exact hit line — reads as the ring physically stopping the enemy instead of it vanishing at the last pixel.
+* The floating Doubloon pickup now actually floats between lanes instead of reading like it teleports — each hop eases in and out instead of moving at an instant, constant velocity that snapped to a dead stop (or reversed instantly) at every waypoint. Hops are also a bit slower and more graceful. The "about to disappear" blink is unchanged.
+
+---
+
+## v4.0.1 — Small Fix
+
+* **I/J/K/L** now work as a permanent alternate to the arrow keys for playing elemental notes (same spatial layout: I above K, J left of K, L right of K) — always on alongside the arrows, no toggle needed, for players who'd rather not reach for the arrow cluster or don't have one.
+
+---
+
+## v4.1.0 — The Rest of the Held Items
+
+Everything left over from v4.0's item spec, except the Joker Crate.
+
+### Eight new items
+
+* **Freeze Frame** — a strong global slow on every living enemy (near-total stop for normal enemies, a much lighter slow for bosses so a boss fight never fully seizes up).
+* **Powder Keg** — a single rolling Boulder down your current lane that detonates in an area explosion on first impact instead of piercing through, hitting everything nearby.
+* **Echo Pedal** — arms your next successful primary attack; once it lands, a weaker copy fires a beat later.
+* **Ricochet Rounds** — ~7 seconds of "killing an enemy sends a shot into an adjacent lane," even without owning the permanent Ricochet upgrade.
+* **Lightning Rounds** — ~7 seconds of Chain Lightning on every primary attack, no Pair or crit required — routed through the same shared Chain Lightning system as the Lightning Pair and Storm, so it automatically benefits from High Voltage/Static Discharge/Conductor if you have them.
+* **Backbeat** — for ~4 beats, every successful rhythm input also sends out a strong knockback pulse with minimal damage — pure crowd control, not a damage tool.
+* **Nuke** *(Very Rare)* — full-board devastation. Normal enemies are wiped outright; bosses take a heavy but survivable hit instead of an instant kill.
+* **Black Hole** *(Very Rare)* — pure crowd control, zero damage. Drags every enemy toward whichever lane you fired it from, easing them smoothly toward a point near the top of the board over 3 seconds (a real slide, not a teleport) and holding them there — a wide-open window to line up your own attacks on a clustered group.
+
+Nuke and Black Hole are both **Very Rare** — crate rolls are now weighted so they show up far less often than the rest of the pool, not on an even footing with something like Barrier or Multishot.
+
+### Also in this pass
+
+* Analytics' per-item breakdown (`items.byType` in the run export) now tracks all 8 new types alongside the original 5.
+* Judged notes in the top "your build" track now flash the actual judgment color — gold for Perfect, green for Good, grey for Miss — instead of always pulsing in their own element's color regardless of how you actually hit them.
+* The main menu's cosmetics button is now **Shop** (was **Booty**) and a bit bigger/bolder — same place, same Doubloon-spending screen, matches how it's described in How to Play. Booty Roll (the end-of-run payout slot machine) keeps its name; only the cosmetics-purchase screen and its home-menu button changed.
+
+### Still not in
+
+The Joker Crate and its reward pool remain unbuilt. Tutorial updates (an Aether-for-PC step, a short item step) are also still pending.
+
+---
+
+## v4.2.0 — Crate Bug Fix, Early-Run Pacing
+
+### Fixed: crates (and Doubloon pickups) could demand an element you hadn't unlocked yet
+
+The real bug: the "only require elements you can already play" restriction only applied through Level 2 — from Level 3 on (any difficulty), and on Hard/Extreme/Endless from Level 1, crate shields were drawn from all 4 elements unconditionally, regardless of how many the player had actually unlocked. There's no bypass for a crate shield (unlike enemy shields), so a crate asking for an element you had no note for was permanently unbreakable for the rest of that level. The exact same bug existed independently in the rarer Doubloon pickup's shields.
+
+Fixed by making "legal shield elements" always mean "whatever you can currently play," full stop — no more level/difficulty branch that could bypass it. Once a run has unlocked all 4 elements, this naturally opens up to the full vocabulary on its own. Verified with 5,000+ simulated crate/pickup spawns across every difficulty, every level, and several unlocked-element combinations (including the exact failure case: Extreme, Level 3, only 2 elements) — zero illegal shields — plus a real retry-path test.
+
+### Early-run pacing
+
+The first two upgrade picks of a run (before Level 1 even starts) now have distinct jobs instead of drawing from the same general pool as any other level-up — which is how a legendary like Encore or Prodigy could show up as literally the first thing you ever see.
+
+* **Pick 1 — build the riff:** 2 of the 3 offered cards are always rhythm cards (Add Note/Offbeat/Subdivision, whichever element) — the third is genuinely open. Pairs can still happen naturally but aren't forced.
+* **Pick 2 — a little character:** weighted toward stat upgrades and small "you notice it, it doesn't take over the run" effects — Lucky Seven is the reference point. Legendaries and other build-defining upgrades can still show up here, just rarely, the same way they can on any later screen.
+
+After these two picks, everything goes back to the normal upgrade system — this only shapes the opening.
+
+---
+
+## v4.3.0 — Crate Correction, Storm's Opening Pair, Item Polish
+
+### Reverted last version's crate "fix" — it was based on a misunderstanding
+
+Turns out the early-forgiving/later-open design (harder difficulties open up to the full elemental vocabulary earlier than Easy/Normal) was intentional risk/reward, not a bug — restricting it globally like last version did just removed real difficulty. Reverted crates and Doubloon pickups back to that original philosophy: early levels stay forgiving, but past an opening threshold (Level 3 on Hard/Extreme/Endless, Level 6 on Easy/Normal) a crate can legitimately ask for an element you haven't unlocked yet. The actual crate bug that got reported is still unidentified — if you can catch it again, the more detail on what looked wrong, the better shot I have at it.
+
+### Storm's starting Lightning Pair no longer opens on beat 0
+
+On Extreme, where a normal starting note is allowed right on the downbeat, Storm's built-in Pair was still landing there too sometimes — stacking the hardest possible phrase-boundary placement on top of an already-more-demanding opening (a built-in Pair, higher execution expectations). The Pair now always anchors somewhere clearly inside the phrase; a normal single starting note can still land on beat 0.
+
+### Small upgrade & polish additions
+
+* **Extended Play** — a new Common upgrade (3 ranks, +15% each) that lengthens TIMED held-item effects (Multishot, Piercing Rounds, Freeze Frame, Ricochet Rounds, Lightning Rounds, Backbeat, Black Hole's pull). Single-event items (Rock Shot, Powder Keg, Super Surge, Nuke, Barrier) have nothing to extend, so it doesn't touch them.
+* **Held item HUD is actually readable now** — the PC slot is a wider pill with the item's name on it (EMPTY / "ROCK SHOT READY"), not just a bare glyph you had to memorize, with a gentle pulse while holding something. Mobile's floating item button gets the same name label anchored underneath it, mirroring how the Super button already shows its countdown. Also fixed: on mobile, the desktop-sized item pill was rendering redundantly alongside the floating touch button instead of being hidden.
+* **Pair discovery cards no longer read as filler** — a card that creates a brand new Elemental Pair (Lightning, Steam, Fireball, etc.) now says "NEW PAIR" instead of its technical rarity ("COMMON"), in a pulsing gold label, so the moment reads as the real discovery it is instead of getting buried under a rarity tag that's honestly kind of irrelevant here.
+
+### Still open
+
+The bulk of the deeper pass — note/Pair enhancement cards (Water II, Steam II), the broader status-effect flavor pool (Burn/Chill/Static/Crumble and their mini-trees), Pair-offer weighting that actually shifts as a run develops, and Pair-placement difficulty scoring — is real, substantial work that didn't fit alongside the crate revert and the smaller fixes above. That's next.
+
+---
+
+## v4.4.0 — Deepen What You Already Have
+
+The "next" from last version. New alternative to constantly making the phrase denser: strengthen a specific note or Pair you already like.
+
+### Note enhancement — "Water II"
+
+Every upgrade screen, the generator can offer a card that strengthens ONE specific note already in your phrase (up to IV) — straightforward extra damage from that note, nothing else. It's the generator's own pick, not another menu — hover/select the card and the exact note it targets lights up gold on the rhythm track, so "which Water note am I improving" is never a guess. Enhanced notes carry a small numbered badge and a stronger glow on the track from then on.
+
+### Pair enhancement — "Steam II"
+
+Same idea for an Elemental Pair you already have (up to III) — deepens that Pair's own identity effect (Steam's burst, Lightning's chain, Rockslide's splash, etc.), never adds a note or creates another Pair. Selecting the card highlights the actual Pair connector on the track. Visually distinct from a Pair *discovery* card on purpose — no gold pulse, a calm cyan "ENHANCE" label instead, since strengthening what you have and finding something new are supposed to feel different.
+
+### Pair-offer weighting now actually shifts as the phrase grows
+
+Previously the pull toward creating another Pair only eased off once (any Pair vs. no Pair). Now it eases off further with each additional Pair you already have, while Enhance cards get correspondingly more likely to show up — the intent from last version's early-pacing pass, now extended through the whole run: "another Pair" stops being the only lever that scales once you already have 2+.
+
+### Pair placements that cross the loop boundary are rarer
+
+A Pair that wraps from the end of the phrase back to beat 0 is real execution difficulty (you have to treat the loop seam as one continuous tight pattern) — the generator now offers those noticeably less often than an equivalent clean placement inside the bar. Still fully possible, never forbidden.
+
+### Fixed a real crash from this pass
+
+A find-and-replace while wiring up the note/Pair highlight state accidentally duplicated a variable declaration, which threw on page load and stuck the game on "Loading…" forever. Caught before it reached you — mentioning it here because it's exactly the kind of self-inflicted bug worth being honest about.
+
+### Still open
+
+The status-effect flavor pool (Burn/Chill/Static/Crumble and their mini-trees) and Pair-placement difficulty scoring for dense multi-note chains (as opposed to just wrap-around placements, which this version handles) are still unbuilt — both are substantial enough to want their own dedicated pass.
+
+---
+
+## v4.5.0 — Status Effects, Dense-Chain Weighting, Loop-Seam Visual
+
+The two items left over from last version, plus a small visual fix.
+
+### Four new status-effect upgrades — Ember, Frost, Static, Crumble
+
+Each is a single-tier, single-element flavor upgrade — visible, small, not a real DPS engine:
+
+* **Ember** (Fire) — every Fire hit applies a small Burn, light damage over ~2.5 seconds.
+* **Frost** (Water) — Water hits occasionally apply a brief Chill, slowing the target.
+* **Static** (Air) — Air hits occasionally arc a tiny extra jolt to the target.
+* **Crumble** (Earth) — Earth hits occasionally leave a small delayed fracture, a second smaller hit a beat later.
+
+Each reuses an existing mechanism rather than a new one (Burn rides the same DOT system Afterburn already uses, Chill the same per-enemy slow Sand Coffin/Mist use, Static the same Chain Lightning helper Storm/Electric Rounds use), and each has its own identity color distinct from plain elemental color. Mini-trees (Spread the Flame, Deep Freeze, Arc Static, Shatter) aren't built yet — this is the base tier.
+
+### Dense note chains are also rarer now, not just wrap-around placements
+
+Last version handled Pairs crossing the loop boundary. This version extends the same idea to density: a new note offer that would extend an already-tight run of consecutive quarter-beat notes (3+ in a row) now gets de-weighted, same as a wrap-around Pair — still possible, just less likely than turning one section of the bar into a chain gauntlet just because each individual adjacency happened to be mathematically valid.
+
+### Loop-seam visual fix
+
+A note sitting on beat 0 now visually straddles both ends of the rhythm track — its marker box crops to only the half that's actually "inside" the loop at each edge. The directional arrow itself is never clipped: it's drawn full and complete at both edges, centered on the note's true position, with a soft fade over just the sliver that visually spills outside the box. Both halves are wired to the same note underneath, so they highlight and judge together, not as two separate targets. Took a few passes to land here — an early version clipped the arrow along with the box (unreadable), another tried a dimmed "preview" arrow on the wrap side (read as a second note to hit) — the shipped version keeps the arrow always fully legible and symmetric on both ends.
+
+### Also fixed
+
+* Extended Play's icon (a stopwatch symbol) was rendering ambiguously close to the directional arrow glyphs used on rhythm cards, which read as confusing. Swapped for a plain clock-face symbol that can't be mistaken for a note/direction icon.
+* Upgrade-card icons (the glyph on the left of each choice) now match that card's element color — Fire red-orange, Water blue, Air cyan, Earth green — instead of always rendering gold. Easier to scan a screen of offers by element at a glance.
+
+---
+
+## v4.6.0 — Tutorial: Items, Two Fresh Screens, and an Audition Fix
+
+### A tenth tutorial step — Items
+
+Crates were never actually taught. The tutorial now covers them right after Pairs:
+
+* **Get it** — break a crate's elemental shields, same as a shielded enemy, and the item it holds gets stored (not fired).
+* **Use it** — press W (or tap the item icon on touch) to actually activate it.
+* **Full slot** — with an item already held, breaking another crate fires the new one immediately instead of wasting it, while the old one stays put.
+* A closing note covers the one exception: Health skips the slot entirely and heals the instant the crate breaks.
+
+Each of those three beats now waits for an explicit "Continue" before moving on — nothing auto-advances out from under you mid-explanation. A fresh Multishot crate keeps arriving every few seconds throughout the whole step, so there's always something to break rather than a single one-shot attempt per beat. Whatever you do with the item you pick up in the first beat (use it immediately, sit on it, keep breaking crates for fun) doesn't matter — the "press W" beat always hands you a fresh one the moment it appears, so the instruction is never a dead end.
+
+### Two screens got an actual design pass
+
+"New to Rogue Wave?" and "Tutorial Complete!" were both bare text floating in the menu with no framing. Both are now proper cards — centered, softly glowing, with a small four-element accent stripe across the top (cyan for the welcome screen, gold for the finale, tying it back to the tutorial's own accent color).
+
+### Shop button, boxed
+
+The main menu's Shop button gets its own gold-tinted box now instead of reading like a plain text link — sized and lit well below Play so it doesn't compete for attention. Turned up a real bug along the way: its border color was never actually rendering, because the button's base style set `border: none`, which silently overrides border-color too.
+
+### Fixed: audition had no metronome click
+
+The "Test" button's live practice arena never started the game's real beat scheduler (it manages its own enemies/timing, not a real level), so it silently had no metronome click at all — most noticeable on mobile, where there's no other audio cue for the beat. Same fix as the interactive tutorial got earlier: its own dedicated metronome-only ticker.
+
+### Aether Shot, decoupled from Groove/Solo
+
+A full-slot crate auto-activating an item now says "BONUS [item]" instead of just "AUTO ACTIVATED" — names what actually happened.
+
+Aether Shot (the neutral tap-to-attack for mobile, or F on PC) was fighting with Groove/Solo in two ways: landing one auto-advanced your lane in Groove same as a real hit would, and tapping your own lane to fire it while Solo'd would bounce you back into Groove as a side effect — so using Aether at all meant constantly fighting your own lane state. Aether Shot no longer moves you or changes Groove/Solo either way, in any mode; it's purely "attack in the lane I'm already in." The dedicated Groove/Solo control is still there for deliberately switching modes — that's just no longer something a same-lane tap does for you.
+
+### Aether Shot's timing window was off-center
+
+Found and fixed the actual reason Aether felt like it "only worked on Perfects": its Good/Perfect window wasn't centered on the note's true beat the way a real swipe's is — an early-tap leniency bonus was skewing it off to one side, so aiming for the visual middle of the icon didn't line up with where Perfect (or a reliable Good) actually was. Mobile-only in practice; PC's tighter window mostly hid it. Fixed the anchor, then retuned now that it isn't fighting a skew anymore: mobile Aether is 1.15x Perfect/1.15x Good (down from 1.45x/1.4x), PC is a flat 1.0x/1.0x (down from 1.2x/1.15x, and the early-tap bias is gone entirely). Ordinary directional swipe timing was never touched by any of this.
+
+### Aether Shot's actual point, restored
+
+Changing lanes on mobile — a tap on a new lane, or a drag that crosses into one — now attempts an Aether Shot from the lane you just landed in, right after the move. This was the original idea behind adding Aether Shot to mobile in the first place (shift lanes and keep the beat going, all in one motion) and had gone missing. Whiffing costs nothing — no note in the window just means a normal lane change, same as always. Only fires on an actual lane change, never repeatedly while your finger sits inside the one you're already on.
+
+### Small cleanup
+
+* The tutorial's prompt box no longer visibly resizes/recenters every time the text changes length or a Next/Continue button appears — it's a fixed width now instead of shrink-wrapping its content.
+* Difficulty descriptions no longer mention "2 rerolls per upgrade screen" — that's the same on every difficulty (Endless aside, which was never described that way anyway), so it wasn't actually telling you anything about the difficulty you were choosing.
+* Fixed the Choose Starting Tempo screen's explainer text actually getting cut off, needing a sideways scroll to read on some screens — the box sizing itself was using viewport-relative units instead of sizing off its actual (narrower) container, so it could balloon well past its own bounds. Also rewrote the text itself: it now actually says what tempo does (faster = faster enemies and a faster beat; slower = more room to strategize) instead of just "crank it as far as you want."
+
+---
+
+## v4.7.0 — Status Effect Mini-Trees
+
+The follow-up tier v4.5.0 left on the table: Ember, Frost, Static, and Crumble each get one deeper upgrade now, offered once you already own the base effect — same "requires the thing it builds on" pattern the Pair modifiers already use.
+
+* **Spread the Flame** (needs Ember) — Ember's burn also catches a second nearby enemy, at reduced strength.
+* **Deep Freeze** (needs Frost) — Frost's chill triggers more often and slows much harder.
+* **Arc Static** (needs Static) — Static's jolt arcs to a second enemy instead of just one.
+* **Shatter** (needs Crumble) — Crumble's delayed fracture also cracks a nearby enemy, at reduced damage.
+
+Each one reuses the exact mechanism its base effect already runs on (applyPairBurn, applyPairSlow, fireChainLightning, a direct follow-up hit) — no new systems, just the existing one applied a second time or tuned harder.
+
+---
+
+## v4.8.0 — Evening Out Elemental Depth
+
+Chain Lightning (Air+Fire) has had a global "own any of these, get all these bonuses" upgrade layer for a while — Conductor/High Voltage/Static Discharge, stacking across Lightning Pair, Electric Rounds, and Storm's kit at once. Fire's Burn theme and Water's Slow theme didn't have an equivalent, and Water's own Resonance pair (Wave) was thin compared to Earth's (Rockslide). Both addressed this pass.
+
+### Burn and Slow get their own global layer
+
+* **Kindling** / **Smoldering** — own any Burn source (Ember, Afterburn, Scald) and these apply to all of them at once: harder ticks, longer duration.
+* **Permafrost** / **Numbing Cold** — same idea for Slow (Frost, Lingering Mist, Quicksand, Sand Coffin): deeper slows, longer duration.
+
+### Wave gets the mini-tree Rockslide already had
+
+Wave was knockback-only — no damage dimension at all, unlike every other Pair. Three new modifiers, all free-standing (no prerequisite, same as Rockslide's own tree):
+
+* **Riptide** — the push is now a real attack too, not knockback alone.
+* **Cascade** — a second, weaker wave follows shortly after, down the same lane.
+* **Maelstrom** — substantially farther displacement. Bosses keep their usual resistance.
+
+Water's Resonance pair now has real teeth to match Earth's.
+
+---
+
+## v4.9.0 — Extreme at Max Tempo Shouldn't Be Impossible
+
+Extreme at the top of the tempo wheel is meant to be a "someone will clip this for YouTube" mode — not for most people, but a genuinely skilled player should be able to survive it, not just watch the board overwhelm them through no fault of their own.
+
+Found the actual problem: enemy spawn cadence is gated purely by beat count, never by real seconds. At Extreme Level 1 that's a spawn roughly every 2 beats — 1.4s at a normal 88 BPM (the tuned, tested feel), but only 0.55s at 220 BPM. Cranking tempo doesn't just make the rhythm harder, it silently multiplies the spawn rate too, independent of anything the player did — a perfect Groove-cycling player was losing to the spawn *math*, not to execution.
+
+Fixed with a real-time floor on spawn cadence, held only through Level 2 — past that, out-pacing plain Groove is intentional (Supers and real upgrades are expected to close the gap by then, not just landing every note). At normal tempos this changes nothing; it only engages once BPM pushes the real gap below what's fair. Confirmed with the actual numbers: Extreme Level 1 at 220 BPM was spawning every 0.55s, now spawns every 1.09s — close to the original tuned pace, restored specifically at the tempo extreme where it broke.
+
+---
+
+## v4.10.0 — Conga Base Voice, Metronome Toggle
+
+### The base hit sound is now a conga kit
+
+Every ordinary note hit used to play one of four synthesized tones (Ember, Frost, Static, and Crumble's underlying element pitches). It now plays one of four real conga samples instead — Earth, Water, Fire, and Air each get their own articulation (Low Open, Muff, Open, Slap), ordered darkest-to-brightest to match the elements' existing pitch order. Landing your notes now sounds like playing an actual percussion pattern instead of four arbitrary game-effect blips. Perfect/Good/Miss judgment, timing, input handling, and everything else about how notes work is untouched — this only changes what the base hit sounds like.
+
+Three more conga articulations (Low Tip, Short, Tip) are loaded and ready but unused, so trying a different voice later — Muff for Tip, Slap for Short — is a one-line change, not a hunt through gameplay code.
+
+### Metronome can be turned off
+
+New toggle on the main menu, next to Miss Sound and Legacy — on by default, same as always, but if the click ever feels like clutter over the conga hits, it's one tap away to turn off.
+
+---
+
+## v4.11.0 — Endless Balance
+
+A run to Level 33 exposed the real problem: past Level 10 the board barely got denser (average ~5 enemies alive at Level 33, same as Level 10), Supers came out fast enough to erase everything on-screen every time, and once the build was strong enough, deliberately mashing through misses cost nothing. Endless was solvable by giving up on rhythm entirely. This pass targets that directly.
+
+### Missing has a real cost now: Ghosts
+
+A Miss can summon a weak, fast enemy called a Ghost. Chance scales with Endless level — 5% at Level 1-5, climbing to 100% by Level 20. One hit kills a Ghost, but it moves fast, and it gives no Super charge (killing it still scores, it just can't refill your meter) — so mashing through misses to farm Super isn't free anymore, and overloading your own chart with more notes than you can actually land has a real downside to weigh against the extra power.
+
+### The board actually gets denser past Level 10
+
+Enemy density and the active-enemy cap both used to flatten out early — the cap specifically was stuck at 14 from roughly Level 16 onward, forever. Both now escalate hard in Endless: 11-15 noticeably bigger crowds, 16-20 genuinely crowded, 21-30 hordes become the norm, 30+ large enough that a strong build is meant to need it. Spawn rate climbs to match, so the higher caps actually get filled instead of sitting unused.
+
+### Minibosses and bosses stop being occasional
+
+Off-schedule minibosses now ramp up starting at Level 10 instead of Level 20, reaching near-certain by ~20 — expect one almost every level from there, sometimes more than one at once. Full bosses, previously only at every 10th level, now have a real (rarer) chance of showing up off-schedule too, deep in a run.
+
+### Shields become common late, and they matter more
+
+Shield chance used to flatline at Level 10's rate forever. It now keeps climbing through Endless — which matters because of the next change.
+
+### The Super's opening blast has real counterplay now
+
+The instant-clear burst every Super fires on activation now treats three kinds of targets differently: ordinary enemies still get wiped the same as always, shielded enemies are now fully immune to the blast (their shield has to come down through a real attack first), and bosses/minibosses take real but reduced blast damage instead of the old full-power hit. Nothing about the Super's charge rate or its own elemental effect changed — repeat activations are still meant to feel great — but the blast alone can no longer make the whole battlefield irrelevant once shields and bosses are actually common.
+
+---
+
+## v4.12.0 — Endless Balance, Part 2
+
+### Level 12 is where Endless should really start biting
+
+The first pass's escalation curve didn't really kick in until the high teens. Density, the active-enemy cap, minibosses, and shields all steepen starting right at Level 12 now instead of easing in gradually — Level 11 still feels like the tail of the base game, Level 12 is a clear, immediate step up.
+
+### Ghosts aren't Endless-only anymore
+
+Normal, Hard, and Extreme now summon Ghosts on a Miss too — same weak/fast/no-Super-charge Ghost from the Endless pass, just tuned far gentler and matched to each difficulty's own identity: Normal climbs from 2% to 15% chance across a 10-level run, Hard from 5% to 30%, Extreme from 10% to 45%. Easy stays completely untouched — still the fully forgiving difficulty, no Ghosts at all.
+
+
